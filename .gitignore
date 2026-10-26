@@ -1,0 +1,63 @@
+# Dependencies
+__pycache__/
+*.py[cod]
+*.egg-info/
+dist/
+build/
+*.egg
+.eggs/
+venv/
+.venv/
+env/
+
+# ML Models (large files)
+ml/models/pretrained/*.onnx
+ml/models/pretrained/*.pt
+ml/models/pretrained/*.pth
+ml/models/pretrained/*.bin
+ml/models/finetuned/
+
+# Data (too large for git)
+ml/data/real/*
+ml/data/fake/*
+ml/data/processed/*
+!ml/data/real/.gitkeep
+!ml/data/fake/.gitkeep
+!ml/data/processed/.gitkeep
+
+# Environment
+.env
+*.env
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo
+
+# OS
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Flutter
+mobile/.dart_tool/
+mobile/.packages
+mobile/build/
+mobile/.flutter-plugins
+mobile/.flutter-plugins-dependencies
+mobile/android/.gradle/
+mobile/android/local.properties
+mobile/ios/Pods/
+mobile/ios/.symlinks/
+
+# Database
+*.db
+*.sqlite3
+
+# Logs
+*.log
+
+# Temp
+tmp/
+temp/
