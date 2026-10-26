@@ -24,29 +24,33 @@ def download_dhwani_model(output_dir: str = "../models/pretrained"):
     print("📥 Downloading Dhwani deepfake detection model...")
     
     # Update these values based on the actual HuggingFace model repo
-    # Common repos for voice deepfake detection:
-    #   - "kresnik/deepfake-detect" 
-    #   - Check https://huggingface.co/models?search=deepfake+voice
+    # Repository for Dhwani (Wav2Vec2 XLS-R + AASIST):
+    # https://huggingface.co/ayush2635/Dhwani-Multilingual-Deepfake-Audio-Detection-Model
     
-    REPO_ID = "kresnik/deepfake-detect"  # Update if using a different model
+    REPO_ID = "ayush2635/Dhwani-Multilingual-Deepfake-Audio-Detection-Model"
     FILENAME = "best_model.onnx"
+    
+    # Optional: set HF_TOKEN env var or pass it directly for gated/private repos
+    hf_token = os.environ.get("HF_TOKEN", None)
     
     try:
         downloaded_path = hf_hub_download(
             repo_id=REPO_ID,
             filename=FILENAME,
             local_dir=str(output_path),
-            local_dir_use_symlinks=False
+            token=hf_token  # None = anonymous (works if repo is public)
         )
         print(f"✅ Model downloaded to: {downloaded_path}")
         return downloaded_path
     except Exception as e:
         print(f"❌ Download failed: {e}")
         print("\nTroubleshooting:")
-        print("  1. Check your internet connection")
-        print("  2. Verify the repo ID exists on HuggingFace")
-        print(f"  3. Visit: https://huggingface.co/{REPO_ID}")
-        print("  4. You may need to accept the model's license first")
+        print("  1. Visit the model page and log in to HuggingFace:")
+        print(f"     https://huggingface.co/{REPO_ID}")
+        print("  2. If the repo is gated, click 'Agree and Access'")
+        print("  3. Generate a token at: https://huggingface.co/settings/tokens")
+        print("  4. Re-run with your token:")
+        print("       HF_TOKEN=hf_... python download_model.py")
         sys.exit(1)
 
 
