@@ -36,11 +36,16 @@ jobs:
             ml/scripts/plot_scores.py \
             ml/scripts/benchmark.py \
             ml/scripts/prepare_dataset.py \
+            ml/scripts/speaker_verify.py \
+            ml/scripts/scam_intent.py \
+            ml/scripts/fusion.py \
+            ml/scripts/analyze_pipeline.py \
             backend/app/core/config.py \
             backend/app/main.py \
             backend/tests/test_vad_and_inference.py \
             backend/tests/test_api.py \
-            backend/tests/test_phase2_tools.py
+            backend/tests/test_phase2_tools.py \
+            backend/tests/test_phase3_intelligence.py
 
       - name: Validate Colab notebook JSON
         run: |

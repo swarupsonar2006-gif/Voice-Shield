@@ -18,6 +18,12 @@ SILERO_VAD_URL = (
 SILERO_VAD_FILENAME = "silero_vad.onnx"
 AASIST_L_REPO_ID = "SpeechAntiSpoofingBenchmarks/AASIST-L"
 AASIST_L_FILENAME = "aasist-l.onnx"
+CAMPPLUS_URL = (
+    "https://github.com/k2-fsa/sherpa-onnx/releases/download/"
+    "speaker-recongition-models/"
+    "3dspeaker_speech_campplus_sv_zh_en_16k-common_advanced.onnx"
+)
+CAMPPLUS_FILENAME = "3dspeaker_speech_campplus_sv_zh_en_16k-common_advanced.onnx"
 
 
 def download_dhwani_model(output_dir: str = str(DEFAULT_MODEL_DIR)):
@@ -141,11 +147,34 @@ def download_aasist_l(output_dir: str = str(DEFAULT_MODEL_DIR)) -> str:
         sys.exit(1)
 
 
+def download_campplus(output_dir: str = str(DEFAULT_MODEL_DIR)) -> str:
+    """
+    Download the CAM++ ONNX speaker embedding model (~27 MB) from sherpa-onnx releases.
+    """
+    output_path = Path(output_dir)
+    output_path.mkdir(parents=True, exist_ok=True)
+    dest = output_path / CAMPPLUS_FILENAME
+    tmp_dest = output_path / f"{CAMPPLUS_FILENAME}.tmp"
+
+    print("📥 Downloading CAM++ speaker verification model (~27 MB)...")
+    try:
+        urllib.request.urlretrieve(CAMPPLUS_URL, str(tmp_dest))
+        tmp_dest.replace(dest)
+        print(f"✅ CAM++ downloaded to: {dest}")
+        return str(dest)
+    except Exception as e:
+        if tmp_dest.exists():
+            tmp_dest.unlink()
+        print(f"❌ CAM++ download failed: {e}")
+        print(f"   Source URL: {CAMPPLUS_URL}")
+        sys.exit(1)
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Download pretrained Voice Shield models")
     parser.add_argument(
         "--model",
-        choices=["dhwani", "silero", "aasist-l", "all"],
+        choices=["dhwani", "silero", "aasist-l", "campplus", "all"],
         default="dhwani",
         help="Which model to download (default: dhwani)",
     )
@@ -163,6 +192,10 @@ if __name__ == "__main__":
     if args.model in ("aasist-l", "all"):
         aasist_path = download_aasist_l(args.output_dir)
         verify_model(aasist_path)
+
+    if args.model in ("campplus", "all"):
+        camp_path = download_campplus(args.output_dir)
+        verify_model(camp_path)
 
     if args.model in ("dhwani", "all"):
         model_path = download_dhwani_model(args.output_dir)
