@@ -60,7 +60,11 @@ $requiredPaths = @(
     'ml\scripts\inference.py',
     'ml\scripts\download_model.py',
     'ml\scripts\evaluate.py',
+    'ml\scripts\plot_scores.py',
+    'ml\scripts\benchmark.py',
+    'ml\scripts\prepare_dataset.py',
     'ml\notebooks\01_model_experimentation.ipynb',
+    'ml\notebooks\02_phase2_benchmark.ipynb',
     'ml\models\pretrained\.gitkeep',
     'ml\models\finetuned\.gitkeep',
     'ml\data\real\.gitkeep',
@@ -80,6 +84,7 @@ $requiredPaths = @(
     'backend\tests\.gitkeep',
     'backend\tests\test_vad_and_inference.py',
     'backend\tests\test_api.py',
+    'backend\tests\test_phase2_tools.py',
     'mobile\lib\models\.gitkeep',
     'mobile\lib\providers\.gitkeep',
     'mobile\lib\screens\.gitkeep',
@@ -137,10 +142,14 @@ Run-Test -Category 'Syntax' -TestName 'All Python files pass py_compile syntax c
         'c:\voice shield\ml\scripts\inference.py',
         'c:\voice shield\ml\scripts\download_model.py',
         'c:\voice shield\ml\scripts\evaluate.py',
+        'c:\voice shield\ml\scripts\plot_scores.py',
+        'c:\voice shield\ml\scripts\benchmark.py',
+        'c:\voice shield\ml\scripts\prepare_dataset.py',
         'c:\voice shield\backend\app\main.py',
         'c:\voice shield\backend\app\core\config.py',
         'c:\voice shield\backend\tests\test_vad_and_inference.py',
-        'c:\voice shield\backend\tests\test_api.py'
+        'c:\voice shield\backend\tests\test_api.py',
+        'c:\voice shield\backend\tests\test_phase2_tools.py'
     )
     & python -m py_compile @pyFiles
     $LASTEXITCODE -eq 0

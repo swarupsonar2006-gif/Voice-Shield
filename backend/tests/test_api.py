@@ -89,6 +89,12 @@ def _build_fake_detector(det_session=None, with_vad=True, threshold=0.5, strateg
     det.input_name = "input_values"
     det.input_shape = [1, preprocess.WINDOW_SAMPLES]
     det.output_name = "logits"
+    det.window_samples = preprocess.WINDOW_SAMPLES
+    det.hop_samples = preprocess.HOP_SAMPLES
+    det.spoof_index = 1
+    det.apply_zscore = True
+    det.pad_mode = "zero"
+    det.model_size_mb = 0.0
     det.vad = vad.SileroVAD(session=_FakeVADSession()) if with_vad else None
     return det
 

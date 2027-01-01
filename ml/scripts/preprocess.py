@@ -41,12 +41,26 @@ def normalize(audio: np.ndarray) -> np.ndarray:
     return ((audio - mean) / std).astype(np.float32)
 
 
-def pad_or_trim(audio: np.ndarray, target_length: int = WINDOW_SAMPLES) -> np.ndarray:
+def pad_or_trim(
+    audio: np.ndarray,
+    target_length: int = WINDOW_SAMPLES,
+    mode: str = "zero"
+) -> np.ndarray:
     """
-    Pad (with zeros) or trim audio to exactly target_length samples.
+    Pad or trim audio to exactly target_length samples.
+
+    Args:
+        audio: 1D audio signal
+        target_length: Output sample count
+        mode: "zero" (zero-pad) or "repeat" (cyclic tile-repeat, used by AASIST)
     """
+    if mode not in ("zero", "repeat"):
+        raise ValueError(f"Unsupported pad mode: {mode} (expected 'zero' or 'repeat')")
     if len(audio) >= target_length:
         return audio[:target_length]
+    if mode == "repeat" and len(audio) > 0:
+        reps = int(np.ceil(target_length / len(audio)))
+        return np.tile(audio, reps)[:target_length]
     return np.pad(audio, (0, target_length - len(audio)), mode='constant')
 
 
@@ -54,7 +68,8 @@ def sliding_window(
     audio: np.ndarray,
     window_size: int = WINDOW_SAMPLES,
     hop_size: int = HOP_SAMPLES,
-    do_normalize: bool = True
+    do_normalize: bool = True,
+    pad_mode: str = "zero"
 ) -> List[np.ndarray]:
     """
     Split audio into overlapping windows for batch inference.
@@ -64,13 +79,14 @@ def sliding_window(
         window_size: Samples per window (default 48000 = 3s)
         hop_size: Samples between window starts (default 16000 = 1s)
         do_normalize: Apply Z-score normalization per window (set False before VAD)
+        pad_mode: "zero" or "repeat" when audio is shorter than window_size
     
     Returns:
         List of audio chunks, each shaped (window_size,)
     """
     # Pad if audio is shorter than one window
     if len(audio) < window_size:
-        audio = pad_or_trim(audio, window_size)
+        audio = pad_or_trim(audio, window_size, mode=pad_mode)
     
     chunks = []
     for start in range(0, len(audio) - window_size + 1, hop_size):

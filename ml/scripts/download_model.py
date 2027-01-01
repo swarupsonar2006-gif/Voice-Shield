@@ -16,6 +16,8 @@ SILERO_VAD_URL = (
     "src/silero_vad/data/silero_vad.onnx"
 )
 SILERO_VAD_FILENAME = "silero_vad.onnx"
+AASIST_L_REPO_ID = "SpeechAntiSpoofingBenchmarks/AASIST-L"
+AASIST_L_FILENAME = "aasist-l.onnx"
 
 
 def download_dhwani_model(output_dir: str = str(DEFAULT_MODEL_DIR)):
@@ -109,11 +111,41 @@ def download_silero_vad(output_dir: str = str(DEFAULT_MODEL_DIR)) -> str:
         sys.exit(1)
 
 
+def download_aasist_l(output_dir: str = str(DEFAULT_MODEL_DIR)) -> str:
+    """
+    Download the lightweight MIT-licensed AASIST-L ONNX model (~0.73 MB).
+    """
+    try:
+        from huggingface_hub import hf_hub_download
+    except ImportError:
+        print("❌ Install huggingface_hub first: pip install huggingface-hub")
+        sys.exit(1)
+
+    output_path = Path(output_dir)
+    output_path.mkdir(parents=True, exist_ok=True)
+    hf_token = os.environ.get("HF_TOKEN", None)
+
+    print("📥 Downloading AASIST-L ONNX model (~0.73 MB)...")
+    try:
+        downloaded_path = hf_hub_download(
+            repo_id=AASIST_L_REPO_ID,
+            filename=AASIST_L_FILENAME,
+            local_dir=str(output_path),
+            token=hf_token,
+        )
+        print(f"✅ AASIST-L downloaded to: {downloaded_path}")
+        return downloaded_path
+    except Exception as e:
+        print(f"❌ AASIST-L download failed: {e}")
+        print(f"   Repo: https://huggingface.co/{AASIST_L_REPO_ID}")
+        sys.exit(1)
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Download pretrained Voice Shield models")
     parser.add_argument(
         "--model",
-        choices=["dhwani", "silero", "all"],
+        choices=["dhwani", "silero", "aasist-l", "all"],
         default="dhwani",
         help="Which model to download (default: dhwani)",
     )
@@ -127,6 +159,10 @@ if __name__ == "__main__":
     if args.model in ("silero", "all"):
         vad_path = download_silero_vad(args.output_dir)
         verify_model(vad_path)
+
+    if args.model in ("aasist-l", "all"):
+        aasist_path = download_aasist_l(args.output_dir)
+        verify_model(aasist_path)
 
     if args.model in ("dhwani", "all"):
         model_path = download_dhwani_model(args.output_dir)

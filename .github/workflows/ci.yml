@@ -23,7 +23,7 @@ jobs:
       - name: Install lightweight test dependencies
         run: |
           python -m pip install --upgrade pip
-          pip install numpy soundfile librosa fastapi httpx python-multipart pydantic-settings onnxruntime
+          pip install numpy scipy scikit-learn matplotlib soundfile librosa fastapi httpx python-multipart pydantic-settings onnxruntime
 
       - name: Byte-compile all Python modules
         run: |
@@ -33,14 +33,18 @@ jobs:
             ml/scripts/inference.py \
             ml/scripts/download_model.py \
             ml/scripts/evaluate.py \
+            ml/scripts/plot_scores.py \
+            ml/scripts/benchmark.py \
+            ml/scripts/prepare_dataset.py \
             backend/app/core/config.py \
             backend/app/main.py \
             backend/tests/test_vad_and_inference.py \
-            backend/tests/test_api.py
+            backend/tests/test_api.py \
+            backend/tests/test_phase2_tools.py
 
       - name: Validate Colab notebook JSON
         run: |
-          python -c "import json; nb = json.load(open('ml/notebooks/01_model_experimentation.ipynb', encoding='utf-8')); n = len(nb['cells']); assert nb['nbformat'] == 4 and n >= 1; print('Notebook valid:', n, 'cells')"
+          python -c "import json; nbs = ['ml/notebooks/01_model_experimentation.ipynb', 'ml/notebooks/02_phase2_benchmark.ipynb']; [(_ for _ in ()).throw(AssertionError(p)) for p in nbs for nb in [json.load(open(p, encoding='utf-8'))] if nb.get('nbformat') != 4 or len(nb.get('cells', [])) < 1]; print('Validated notebooks:', len(nbs))"
 
       - name: Run ML & API unit tests
         run: |
