@@ -59,41 +59,54 @@ With the rapid advancement of AI-powered voice synthesis and cloning technologie
 ## 📂 Project Structure
 
 ```
-voice-shield/
-├── mobile/                 # Flutter mobile application
+Voice-Shield/
+├── .env.example              # Environment variables template
+├── .gitignore                # Git ignore rules
+├── .github/workflows/        # CI/CD workflows (planned)
+├── LICENSE                   # MIT License
+├── README.md                 # Project overview & setup guide
+│
+├── mobile/                   # Flutter mobile application (scaffolded; not initialized yet)
 │   ├── lib/
-│   │   ├── main.dart       # App entry point
-│   │   ├── screens/        # UI screens
-│   │   ├── services/       # Audio capture, API, ONNX runtime
-│   │   ├── providers/      # State management
-│   │   ├── models/         # Data models
-│   │   ├── widgets/        # Reusable UI components
-│   │   └── utils/          # Helper functions
-│   └── assets/             # Audio samples, images
+│   │   ├── models/           # Data models
+│   │   ├── providers/        # State management
+│   │   ├── screens/          # UI screens
+│   │   ├── services/         # Audio capture, API, ONNX runtime
+│   │   ├── utils/            # Helper functions
+│   │   └── widgets/          # Reusable UI components
+│   └── assets/               # Audio samples & images
 │
-├── backend/                # FastAPI backend server
+├── backend/                  # FastAPI backend server
+│   ├── requirements.txt      # Backend dependencies
 │   ├── app/
-│   │   ├── main.py         # FastAPI entry point
-│   │   ├── api/routes/     # API endpoints
-│   │   ├── core/           # Config, security, dependencies
-│   │   ├── services/       # Business logic
-│   │   ├── models/         # Pydantic schemas & DB models
-│   │   └── utils/          # Audio processing utilities
-│   └── tests/              # API tests
+│   │   ├── __init__.py
+│   │   ├── main.py           # FastAPI entry point (REST + WebSocket)
+│   │   ├── api/routes/       # API route modules
+│   │   ├── core/config.py    # Settings loaded from env / repo .env
+│   │   ├── models/           # Pydantic schemas & DB models
+│   │   ├── services/         # Business logic
+│   │   └── utils/            # Audio processing utilities
+│   └── tests/                # Backend API tests
 │
-├── ml/                     # Machine Learning pipeline
-│   ├── notebooks/          # Jupyter/Colab experiments
-│   ├── models/             # Pretrained & fine-tuned models
-│   ├── data/               # Dataset (real/fake/processed)
-│   ├── scripts/            # Training & evaluation scripts
-│   └── evaluation/         # Benchmark results
+├── ml/                       # Machine Learning pipeline
+│   ├── requirements.txt      # ML dependencies
+│   ├── notebooks/
+│   │   └── 01_model_experimentation.ipynb  # Colab experimentation notebook
+│   ├── models/
+│   │   ├── pretrained/       # Pretrained ONNX models (gitignored)
+│   │   └── finetuned/        # Fine-tuned models (gitignored)
+│   ├── data/                 # Dataset (real/fake/processed; gitignored)
+│   ├── scripts/              # Download, preprocess, inference & eval scripts
+│   └── evaluation/           # Benchmark results
 │
-├── docs/                   # Documentation
-│   ├── architecture/       # System design docs
-│   ├── api/                # API documentation
-│   └── research/           # Research papers & notes
+├── docs/                     # Documentation
+│   ├── VOICE_SHIELD_CHEAT_SHEET.md  # Architecture & code learning guide
+│   ├── architecture/         # System design docs
+│   ├── api/                  # API documentation
+│   └── research/             # Research papers & notes
 │
-└── scripts/                # Dev & deployment scripts
+└── scripts/
+    └── test_suite.ps1        # Repository structure & math verification suite
 ```
 
 ---
@@ -111,21 +124,26 @@ voice-shield/
 
 ```bash
 # 1. Clone the repository
-git clone https://github.com/yourusername/voice-shield.git
-cd voice-shield
+git clone https://github.com/swarupsonar2006-gif/Voice-Shield.git
+cd Voice-Shield
 
-# 2. Set up ML environment
+# 2. Configure environment variables
+cp .env.example .env  # PowerShell: Copy-Item .env.example .env
+
+# 3. Set up ML environment & download model
 cd ml
 python -m venv venv
 source venv/bin/activate  # Windows: venv\Scripts\activate
 pip install -r requirements.txt
+python scripts/download_model.py --model silero  # ~2 MB MIT Silero VAD gatekeeper
+python scripts/download_model.py --model dhwani  # ~1.26 GB Dhwani model (requires HF access/token if gated)
 
-# 3. Set up Backend
+# 4. Set up Backend
 cd ../backend
 pip install -r requirements.txt
 uvicorn app.main:app --reload
 
-# 4. Set up Mobile App
+# 5. Set up Mobile App (once Flutter project is initialized in mobile/)
 cd ../mobile
 flutter pub get
 flutter run
@@ -135,12 +153,13 @@ flutter run
 
 ## 🧠 Core Detection Pipeline
 
-1. **Audio Capture** — Continuous mic/call audio stream
-2. **Preprocessing** — 3-second sliding window, 16kHz resampling, normalization
-3. **Edge Detection** — On-device ONNX model for fast initial screening
-4. **Deep Analysis** — Server-side ensemble model for uncertain cases
-5. **Speaker Verification** — Compare against known voice embeddings
-6. **Alert System** — Real-time notification with confidence scores
+1. **Audio Capture** — Continuous mic/call/shared audio stream (16 kHz mono PCM)
+2. **Silence Gating (Silero VAD)** — Drops silence, dial tones, and non-speech before deepfake inference
+3. **Preprocessing** — 3-second sliding window (1s hop), Z-score normalization on active speech
+4. **Edge Detection** — Lightweight on-device screening model (e.g., AASIST-L / distilled student)
+5. **Deep Analysis** — Server-side heavy model (Dhwani) for uncertain cases
+6. **Speaker Verification** — Compare against known voice embeddings
+7. **Alert System** — Real-time notification with confidence scores
 
 ---
 
@@ -148,7 +167,7 @@ flutter run
 
 | Model | Purpose | Format |
 |-------|---------|--------|
-| Dhwani (deepfake-detect) | Primary fake/real classifier | ONNX |
+| Dhwani (`ayush2635/Dhwani-Multilingual-Deepfake-Audio-Detection-Model`) | Primary fake/real classifier | ONNX |
 | AASIST | Anti-spoofing detection | PyTorch → ONNX |
 | ECAPA-TDNN | Speaker verification embeddings | ONNX |
 | Custom CNN | Scam pattern detection | TFLite |
@@ -157,18 +176,18 @@ flutter run
 
 ## 🗓️ Roadmap
 
-- [x] Project structure & planning
-- [ ] **Phase 1** — ML Pipeline (Nov–Dec 2025)
-- [ ] **Phase 2** — Backend API (Jan–Feb 2026)
-- [ ] **Phase 3** — Mobile App MVP (Mar–May 2026)
-- [ ] **Phase 4** — Integration & Testing (Jun–Aug 2026)
-- [ ] **Phase 5** — Polish & Deploy (Sep–Dec 2026)
+- [x] Project structure & GitHub setup
+- [ ] **Phase 1** — ML Pipeline & Baseline Benchmark (In Progress)
+- [ ] **Phase 2** — Backend API & Real-Time Streaming Hardening
+- [ ] **Phase 3** — Mobile App MVP
+- [ ] **Phase 4** — Integration, Speaker Verification & Scam-Intent Fusion
+- [ ] **Phase 5** — Testing, Polish & Deployment
 
 ---
 
 ## 👥 Team
 
-- **Your Name** — Project Lead, ML Engineer
+- **Swarup** — Project Lead, ML Engineer
 
 ---
 

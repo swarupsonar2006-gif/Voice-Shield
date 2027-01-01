@@ -3,12 +3,22 @@ Voice Shield — Model Download Script
 Downloads pretrained models from Hugging Face to local storage.
 """
 
+import argparse
 import os
 import sys
+import urllib.request
 from pathlib import Path
 
 
-def download_dhwani_model(output_dir: str = "../models/pretrained"):
+DEFAULT_MODEL_DIR = Path(__file__).resolve().parents[1] / "models" / "pretrained"
+SILERO_VAD_URL = (
+    "https://raw.githubusercontent.com/snakers4/silero-vad/master/"
+    "src/silero_vad/data/silero_vad.onnx"
+)
+SILERO_VAD_FILENAME = "silero_vad.onnx"
+
+
+def download_dhwani_model(output_dir: str = str(DEFAULT_MODEL_DIR)):
     """
     Download the Dhwani deepfake detection ONNX model from Hugging Face.
     """
@@ -76,7 +86,48 @@ def verify_model(model_path: str):
         return False
 
 
+def download_silero_vad(output_dir: str = str(DEFAULT_MODEL_DIR)) -> str:
+    """
+    Download the MIT-licensed Silero VAD ONNX model (~2 MB, no token required).
+    """
+    output_path = Path(output_dir)
+    output_path.mkdir(parents=True, exist_ok=True)
+    dest = output_path / SILERO_VAD_FILENAME
+    tmp_dest = output_path / f"{SILERO_VAD_FILENAME}.tmp"
+
+    print("📥 Downloading Silero VAD model (~2 MB)...")
+    try:
+        urllib.request.urlretrieve(SILERO_VAD_URL, str(tmp_dest))
+        tmp_dest.replace(dest)
+        print(f"✅ Silero VAD downloaded to: {dest}")
+        return str(dest)
+    except Exception as e:
+        if tmp_dest.exists():
+            tmp_dest.unlink()
+        print(f"❌ Silero VAD download failed: {e}")
+        print(f"   Source URL: {SILERO_VAD_URL}")
+        sys.exit(1)
+
+
 if __name__ == "__main__":
-    output_dir = sys.argv[1] if len(sys.argv) > 1 else "../models/pretrained"
-    model_path = download_dhwani_model(output_dir)
-    verify_model(model_path)
+    parser = argparse.ArgumentParser(description="Download pretrained Voice Shield models")
+    parser.add_argument(
+        "--model",
+        choices=["dhwani", "silero", "all"],
+        default="dhwani",
+        help="Which model to download (default: dhwani)",
+    )
+    parser.add_argument(
+        "--output-dir",
+        default=str(DEFAULT_MODEL_DIR),
+        help=f"Target directory (default: {DEFAULT_MODEL_DIR})",
+    )
+    args = parser.parse_args()
+
+    if args.model in ("silero", "all"):
+        vad_path = download_silero_vad(args.output_dir)
+        verify_model(vad_path)
+
+    if args.model in ("dhwani", "all"):
+        model_path = download_dhwani_model(args.output_dir)
+        verify_model(model_path)

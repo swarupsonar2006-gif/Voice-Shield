@@ -53,7 +53,8 @@ def pad_or_trim(audio: np.ndarray, target_length: int = WINDOW_SAMPLES) -> np.nd
 def sliding_window(
     audio: np.ndarray,
     window_size: int = WINDOW_SAMPLES,
-    hop_size: int = HOP_SAMPLES
+    hop_size: int = HOP_SAMPLES,
+    do_normalize: bool = True
 ) -> List[np.ndarray]:
     """
     Split audio into overlapping windows for batch inference.
@@ -62,9 +63,10 @@ def sliding_window(
         audio: Full audio signal
         window_size: Samples per window (default 48000 = 3s)
         hop_size: Samples between window starts (default 16000 = 1s)
+        do_normalize: Apply Z-score normalization per window (set False before VAD)
     
     Returns:
-        List of normalized audio chunks, each shaped (window_size,)
+        List of audio chunks, each shaped (window_size,)
     """
     # Pad if audio is shorter than one window
     if len(audio) < window_size:
@@ -73,7 +75,8 @@ def sliding_window(
     chunks = []
     for start in range(0, len(audio) - window_size + 1, hop_size):
         chunk = audio[start:start + window_size]
-        chunk = normalize(chunk)
+        if do_normalize:
+            chunk = normalize(chunk)
         chunks.append(chunk)
     
     return chunks

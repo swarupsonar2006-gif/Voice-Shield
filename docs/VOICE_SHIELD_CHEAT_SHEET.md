@@ -51,17 +51,23 @@ c:\voice shield\
 │
 ├── .env.example                     # 1. Environment template for ports, thresholds, paths
 ├── .gitignore                       # 2. Excludes huge .onnx files, venvs, and temp data
-├── README.md                        # 3. High-level project pitch, setup, and roadmap
-├── LICENSE                          # 4. MIT permissive open-source license
+├── .github\workflows\               # 3. CI/CD workflows (placeholder)
+├── README.md                        # 4. High-level project pitch, setup, and roadmap
+├── LICENSE                          # 5. MIT permissive open-source license
 │
 ├── backend\                         # 🖥️ SERVING LAYER (FastAPI)
 │   ├── requirements.txt             #    Backend dependencies (fastapi, onnxruntime, pydantic-settings)
+│   ├── tests\                       #    Backend API tests (placeholder)
 │   └── app\
 │       ├── __init__.py
 │       ├── main.py                  # ⚡ REST + WebSocket server (connects client to ML)
-│       └── core\
-│           ├── __init__.py
-│           └── config.py            # ⚙️ Type-safe settings loaded from environment/.env
+│       ├── api\routes\              #    Modular API route handlers
+│       ├── core\
+│       │   ├── __init__.py
+│       │   └── config.py            # ⚙️ Type-safe settings loaded from environment/.env
+│       ├── models\                  #    Pydantic schemas & DB models
+│       ├── services\                #    Business logic services
+│       └── utils\                   #    Audio utility helpers
 │
 ├── ml\                              # 🧠 MACHINE LEARNING BRAIN
 │   ├── requirements.txt             #    ML dependencies (torch, librosa, onnxruntime, speechbrain)
@@ -74,7 +80,7 @@ c:\voice shield\
 │   │   └── evaluate.py              # 📊 Scientific benchmark: Accuracy, F1, and EER metrics
 │   ├── models\
 │   │   ├── pretrained\              # 📦 best_model.onnx stored here (gitignored)
-│   │   └── finetuned\               # 📦 Custom fine-tuned weights for Indic languages
+│   │   └── finetuned\               # 📦 Custom fine-tuned weights for Indic languages (gitignored)
 │   ├── data\
 │   │   ├── real\                    # 🎙️ Bonafide voice audio (.wav)
 │   │   ├── fake\                    # 🤖 Cloned/synthetic voice audio (.wav)
@@ -82,6 +88,7 @@ c:\voice shield\
 │   └── evaluation\                  # 📄 Benchmark JSON output records
 │
 ├── mobile\                          # 📱 CLIENT APP (Flutter - Phase 3)
+│   ├── lib\                         #    screens, services, providers, models, widgets, utils
 │   └── assets\
 │       ├── audio\                   # 🎵 Bundled test samples
 │       └── images\                  # 🖼️ UI icons and alerts

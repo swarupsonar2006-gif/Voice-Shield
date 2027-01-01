@@ -1,0 +1,47 @@
+name: CI
+
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+    branches: [main, develop]
+
+jobs:
+  verify:
+    name: Syntax & Unit/API Tests
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install lightweight test dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install numpy soundfile librosa fastapi httpx python-multipart pydantic-settings onnxruntime
+
+      - name: Byte-compile all Python modules
+        run: |
+          python -m py_compile \
+            ml/scripts/preprocess.py \
+            ml/scripts/vad.py \
+            ml/scripts/inference.py \
+            ml/scripts/download_model.py \
+            ml/scripts/evaluate.py \
+            backend/app/core/config.py \
+            backend/app/main.py \
+            backend/tests/test_vad_and_inference.py \
+            backend/tests/test_api.py
+
+      - name: Validate Colab notebook JSON
+        run: |
+          python -c "import json; nb = json.load(open('ml/notebooks/01_model_experimentation.ipynb', encoding='utf-8')); n = len(nb['cells']); assert nb['nbformat'] == 4 and n >= 1; print('Notebook valid:', n, 'cells')"
+
+      - name: Run ML & API unit tests
+        run: |
+          python -m unittest discover -s backend/tests -p "test_*.py" -v

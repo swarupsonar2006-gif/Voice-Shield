@@ -15,7 +15,9 @@ ml/models/pretrained/*.onnx
 ml/models/pretrained/*.pt
 ml/models/pretrained/*.pth
 ml/models/pretrained/*.bin
-ml/models/finetuned/
+ml/models/pretrained/*.safetensors
+ml/models/finetuned/*
+!ml/models/finetuned/.gitkeep
 
 # Data (too large for git)
 ml/data/real/*
@@ -28,6 +30,7 @@ ml/data/processed/*
 # Environment
 .env
 *.env
+!.env.example
 
 # IDE
 .idea/

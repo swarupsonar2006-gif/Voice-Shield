@@ -17,11 +17,14 @@ from preprocess import load_audio, sliding_window, SAMPLE_RATE, WINDOW_SAMPLES, 
 from inference import VoiceShieldDetector
 
 
+DEFAULT_EVAL_DIR = Path(__file__).resolve().parents[1] / "evaluation"
+
+
 def evaluate_dataset(
     detector: VoiceShieldDetector,
     real_dir: str,
     fake_dir: str,
-    output_dir: str = "../evaluation"
+    output_dir: str = str(DEFAULT_EVAL_DIR)
 ) -> dict:
     """
     Evaluate detector on a dataset of real and fake audio files.
@@ -58,12 +61,16 @@ def evaluate_dataset(
     y_true = []  # 0 = real, 1 = fake
     y_scores = []  # model confidence
     y_pred = []  # model prediction
+    no_speech_skipped = 0
     errors = []
     
     print("\n🔍 Evaluating real files...")
     for i, f in enumerate(real_files):
         try:
             result = detector.analyze_file(f)
+            if result.get('status') == 'no_speech':
+                no_speech_skipped += 1
+                continue
             y_true.append(0)
             y_scores.append(result['confidence'])
             y_pred.append(1 if result['is_fake'] else 0)
@@ -76,6 +83,9 @@ def evaluate_dataset(
     for i, f in enumerate(fake_files):
         try:
             result = detector.analyze_file(f)
+            if result.get('status') == 'no_speech':
+                no_speech_skipped += 1
+                continue
             y_true.append(1)
             y_scores.append(result['confidence'])
             y_pred.append(1 if result['is_fake'] else 0)
@@ -83,6 +93,10 @@ def evaluate_dataset(
                 print(f"   [{i+1}/{len(fake_files)}]")
         except Exception as e:
             errors.append(f"Fake: {f} → {e}")
+
+    if not y_true or len(set(y_true)) < 2:
+        print("❌ Need at least one scored real file and one scored fake file for metrics.")
+        return {}
     
     y_true = np.array(y_true)
     y_scores = np.array(y_scores)
@@ -115,6 +129,7 @@ def evaluate_dataset(
         "dataset": {
             "real_files": len(real_files),
             "fake_files": len(fake_files),
+            "no_speech_skipped": no_speech_skipped,
             "errors": len(errors)
         },
         "metrics": {

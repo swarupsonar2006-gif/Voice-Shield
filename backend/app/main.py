@@ -9,11 +9,14 @@ from contextlib import asynccontextmanager
 import numpy as np
 import tempfile
 import os
-import json
 import sys
 
+from app.core.config import settings
+
 # Add ml/scripts to path for importing our modules
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', '..', 'ml', 'scripts'))
+ml_scripts_dir = str(settings.ml_scripts_dir)
+if ml_scripts_dir not in sys.path:
+    sys.path.insert(0, ml_scripts_dir)
 
 
 # ─── App Lifespan (load model once at startup) ──────────────────────
@@ -25,16 +28,18 @@ async def lifespan(app: FastAPI):
     global detector
     from inference import VoiceShieldDetector
     
-    model_path = os.environ.get(
-        "MODEL_PATH",
-        os.path.join(os.path.dirname(__file__), '..', '..', 'ml', 'models', 'pretrained', 'best_model.onnx')
-    )
+    model_path = str(settings.resolved_model_path)
     
+    vad_path = settings.resolved_vad_model_path
     try:
         detector = VoiceShieldDetector(
             model_path=model_path,
-            threshold=float(os.environ.get("DETECTION_THRESHOLD", "0.5")),
-            decision_strategy=os.environ.get("DECISION_STRATEGY", "average")
+            threshold=settings.DETECTION_THRESHOLD,
+            decision_strategy=settings.DECISION_STRATEGY,
+            vad_model_path=str(vad_path) if vad_path.exists() else None,
+            vad_threshold=settings.VAD_THRESHOLD,
+            min_speech_ratio=settings.VAD_MIN_SPEECH_RATIO,
+            use_vad=settings.VAD_ENABLED,
         )
         print("🛡️  Voice Shield API ready!")
     except FileNotFoundError:
@@ -50,16 +55,16 @@ async def lifespan(app: FastAPI):
 
 # ─── FastAPI App ─────────────────────────────────────────────────────
 app = FastAPI(
-    title="Voice Shield API",
+    title=settings.APP_NAME,
     description="AI-Powered Real-Time Detection of Voice Cloning Attacks",
-    version="0.1.0",
+    version=settings.APP_VERSION,
     lifespan=lifespan
 )
 
 # CORS — allow Flutter app to connect
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],  # Tighten in production
+    allow_origins=settings.CORS_ORIGINS,  # Tighten in production
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -81,6 +86,7 @@ async def health():
     return {
         "status": "healthy",
         "model_loaded": detector is not None,
+        "vad_enabled": (detector.vad is not None) if detector else False,
         "threshold": detector.threshold if detector else None,
         "strategy": detector.decision_strategy if detector else None
     }
@@ -99,7 +105,8 @@ async def analyze_audio(file: UploadFile = File(...)):
         return {"error": "Model not loaded. Check server logs."}
     
     # Save uploaded file temporarily
-    suffix = os.path.splitext(file.filename)[1] or ".wav"
+    filename = file.filename or "audio.wav"
+    suffix = os.path.splitext(filename)[1] or ".wav"
     with tempfile.NamedTemporaryFile(delete=False, suffix=suffix) as tmp:
         content = await file.read()
         tmp.write(content)
@@ -107,7 +114,7 @@ async def analyze_audio(file: UploadFile = File(...)):
     
     try:
         result = detector.analyze_file(tmp_path)
-        result['filename'] = file.filename
+        result['filename'] = filename
         return result
     except Exception as e:
         return {"error": str(e)}
@@ -137,7 +144,8 @@ async def websocket_stream(websocket: WebSocket):
         return
     
     audio_buffer = np.array([], dtype=np.float32)
-    CHUNK_SIZE = 48000  # 3 seconds at 16kHz
+    chunk_size = int(settings.SAMPLE_RATE * settings.WINDOW_SECONDS)  # 48000 (3s at 16kHz)
+    hop_size = max(1, min(chunk_size, int(settings.SAMPLE_RATE * settings.HOP_SECONDS)))  # 16000 (1s hop)
     
     try:
         while True:
@@ -148,10 +156,10 @@ async def websocket_stream(websocket: WebSocket):
             samples = np.frombuffer(data, dtype=np.int16).astype(np.float32) / 32768.0
             audio_buffer = np.concatenate([audio_buffer, samples])
             
-            # Process when we have enough samples
-            while len(audio_buffer) >= CHUNK_SIZE:
-                chunk = audio_buffer[:CHUNK_SIZE]
-                audio_buffer = audio_buffer[CHUNK_SIZE:]
+            # Sliding window: score full window, then advance by hop_size
+            while len(audio_buffer) >= chunk_size:
+                chunk = audio_buffer[:chunk_size]
+                audio_buffer = audio_buffer[hop_size:]
                 
                 result = detector.analyze_stream(chunk)
                 await websocket.send_json(result)
@@ -172,7 +180,8 @@ async def analyze_batch(files: list[UploadFile] = File(...)):
     
     results = []
     for file in files:
-        suffix = os.path.splitext(file.filename)[1] or ".wav"
+        filename = file.filename or "audio.wav"
+        suffix = os.path.splitext(filename)[1] or ".wav"
         with tempfile.NamedTemporaryFile(delete=False, suffix=suffix) as tmp:
             content = await file.read()
             tmp.write(content)
@@ -180,10 +189,10 @@ async def analyze_batch(files: list[UploadFile] = File(...)):
         
         try:
             result = detector.analyze_file(tmp_path)
-            result['filename'] = file.filename
+            result['filename'] = filename
             results.append(result)
         except Exception as e:
-            results.append({"filename": file.filename, "error": str(e)})
+            results.append({"filename": filename, "error": str(e)})
         finally:
             os.unlink(tmp_path)
     
@@ -199,6 +208,7 @@ async def get_config():
     return {
         "threshold": detector.threshold,
         "decision_strategy": detector.decision_strategy,
+        "vad_enabled": detector.vad is not None,
         "model": detector.model_path.name,
         "input_shape": str(detector.input_shape)
     }

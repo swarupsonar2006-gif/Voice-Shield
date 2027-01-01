@@ -52,21 +52,107 @@ $requiredPaths = @(
     'LICENSE',
     '.gitignore',
     '.env.example',
+    '.github\workflows\.gitkeep',
+    '.github\workflows\ci.yml',
     'ml\requirements.txt',
     'ml\scripts\preprocess.py',
+    'ml\scripts\vad.py',
     'ml\scripts\inference.py',
     'ml\scripts\download_model.py',
     'ml\scripts\evaluate.py',
     'ml\notebooks\01_model_experimentation.ipynb',
+    'ml\models\pretrained\.gitkeep',
+    'ml\models\finetuned\.gitkeep',
+    'ml\data\real\.gitkeep',
+    'ml\data\fake\.gitkeep',
+    'ml\data\processed\.gitkeep',
+    'ml\evaluation\.gitkeep',
     'backend\requirements.txt',
+    'backend\app\__init__.py',
     'backend\app\main.py',
-    'backend\app\core\config.py'
+    'backend\app\core\__init__.py',
+    'backend\app\core\config.py',
+    'backend\app\api\__init__.py',
+    'backend\app\api\routes\__init__.py',
+    'backend\app\models\__init__.py',
+    'backend\app\services\__init__.py',
+    'backend\app\utils\__init__.py',
+    'backend\tests\.gitkeep',
+    'backend\tests\test_vad_and_inference.py',
+    'backend\tests\test_api.py',
+    'mobile\lib\models\.gitkeep',
+    'mobile\lib\providers\.gitkeep',
+    'mobile\lib\screens\.gitkeep',
+    'mobile\lib\services\.gitkeep',
+    'mobile\lib\utils\.gitkeep',
+    'mobile\lib\widgets\.gitkeep',
+    'mobile\assets\audio\.gitkeep',
+    'mobile\assets\images\.gitkeep',
+    'docs\api\.gitkeep',
+    'docs\architecture\.gitkeep',
+    'docs\research\.gitkeep',
+    'docs\VOICE_SHIELD_CHEAT_SHEET.md'
 )
 
 foreach ($relPath in $requiredPaths) {
     Run-Test -Category 'Structure' -TestName "File exists: $relPath" -Assertion {
         Test-Path "c:\voice shield\$relPath"
     }
+}
+
+# -------------------------------------------------------------
+# CRITERION 1B: Path Resolution, Wiring and Gitignore Checks
+# -------------------------------------------------------------
+Write-Host '--- Checking Path Resolution, Wiring and Gitignore ---' -ForegroundColor Yellow
+
+Run-Test -Category 'Structure' -TestName '.gitignore preserves ml/models/finetuned/.gitkeep' -Assertion {
+    $gi = Get-Content 'c:\voice shield\.gitignore' -Raw
+    ($gi -match 'ml/models/finetuned/\*') -and ($gi -match '!ml/models/finetuned/\.gitkeep')
+}
+
+Run-Test -Category 'Config' -TestName 'config.py resolves REPO_ROOT with parents[3] and ignores extra .env keys' -Assertion {
+    $cfg = Get-Content 'c:\voice shield\backend\app\core\config.py' -Raw
+    ($cfg -match 'parents\[3\]') -and ($cfg -match 'extra="ignore"')
+}
+
+Run-Test -Category 'Config' -TestName 'main.py imports settings and uses sliding-window hop' -Assertion {
+    $main = Get-Content 'c:\voice shield\backend\app\main.py' -Raw
+    ($main -match 'from app\.core\.config import settings') -and ($main -match 'audio_buffer\[hop_size:\]')
+}
+
+Run-Test -Category 'Paths' -TestName 'download_model.py and evaluate.py resolve default dirs relative to __file__' -Assertion {
+    $dl = Get-Content 'c:\voice shield\ml\scripts\download_model.py' -Raw
+    $ev = Get-Content 'c:\voice shield\ml\scripts\evaluate.py' -Raw
+    ($dl -match 'Path\(__file__\)\.resolve\(\)\.parents\[1\]') -and ($ev -match 'Path\(__file__\)\.resolve\(\)\.parents\[1\]')
+}
+
+Run-Test -Category 'Syntax' -TestName 'All Python files pass py_compile syntax check' -Assertion {
+    $pyCmd = Get-Command python -ErrorAction SilentlyContinue
+    if (-not $pyCmd) {
+        return $false
+    }
+    $pyFiles = @(
+        'c:\voice shield\ml\scripts\preprocess.py',
+        'c:\voice shield\ml\scripts\vad.py',
+        'c:\voice shield\ml\scripts\inference.py',
+        'c:\voice shield\ml\scripts\download_model.py',
+        'c:\voice shield\ml\scripts\evaluate.py',
+        'c:\voice shield\backend\app\main.py',
+        'c:\voice shield\backend\app\core\config.py',
+        'c:\voice shield\backend\tests\test_vad_and_inference.py',
+        'c:\voice shield\backend\tests\test_api.py'
+    )
+    & python -m py_compile @pyFiles
+    $LASTEXITCODE -eq 0
+}
+
+Run-Test -Category 'PythonUnit' -TestName 'Silero VAD, inference, and FastAPI unit tests pass' -Assertion {
+    $pyCmd = Get-Command python -ErrorAction SilentlyContinue
+    if (-not $pyCmd) {
+        return $false
+    }
+    & python -m unittest discover -s 'c:\voice shield\backend\tests' -p 'test_*.py' -v
+    $LASTEXITCODE -eq 0
 }
 
 # -------------------------------------------------------------
@@ -213,9 +299,9 @@ Run-Test -Category 'Protocol' -TestName 'WebSocket buffer size: 48000 samples at
 # Summary
 # -------------------------------------------------------------
 Write-Host '============================================================' -ForegroundColor Cyan
-$passed = ($script:testResults | Where-Object { $_.Status -eq 'PASS' }).Count
-$failed = ($script:testResults | Where-Object { $_.Status -eq 'FAIL' }).Count
-$total = $script:testResults.Count
+$passed = @($script:testResults | Where-Object { $_.Status -eq 'PASS' }).Count
+$failed = @($script:testResults | Where-Object { $_.Status -eq 'FAIL' }).Count
+$total = @($script:testResults).Count
 
 $color = if ($failed -eq 0) { 'Green' } else { 'Red' }
 Write-Host " TEST RUN COMPLETE: $passed / $total PASSED ($failed FAILED)" -ForegroundColor $color

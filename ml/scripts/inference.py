@@ -12,6 +12,7 @@ from preprocess import (
     load_audio, sliding_window, normalize, pad_or_trim,
     WINDOW_SAMPLES, HOP_SAMPLES, SAMPLE_RATE
 )
+from vad import SileroVAD, DEFAULT_VAD_MODEL_PATH
 
 
 class VoiceShieldDetector:
@@ -29,7 +30,12 @@ class VoiceShieldDetector:
         self,
         model_path: str,
         threshold: float = 0.5,
-        decision_strategy: str = "average"
+        decision_strategy: str = "average",
+        vad: Optional[SileroVAD] = None,
+        vad_model_path: Optional[str] = None,
+        vad_threshold: float = 0.5,
+        min_speech_ratio: float = 0.15,
+        use_vad: bool = True,
     ):
         """
         Args:
@@ -39,6 +45,11 @@ class VoiceShieldDetector:
                 - "average": Mean of all window scores
                 - "max": Highest single window score (catches short fakes)
                 - "majority": Fraction of windows above threshold
+            vad: Optional pre-initialized SileroVAD instance
+            vad_model_path: Explicit path to silero_vad.onnx (auto-loaded if default exists)
+            vad_threshold: Per-frame speech probability threshold for VAD
+            min_speech_ratio: Minimum fraction of speech frames per window to score
+            use_vad: Enable/disable Silero VAD gating
         """
         self.model_path = Path(model_path)
         self.threshold = threshold
@@ -60,10 +71,29 @@ class VoiceShieldDetector:
         self.input_name = self.session.get_inputs()[0].name
         self.input_shape = self.session.get_inputs()[0].shape
         self.output_name = self.session.get_outputs()[0].name
+
+        # Initialize optional Silero VAD gatekeeper
+        self.vad: Optional[SileroVAD] = None
+        if vad is not None:
+            self.vad = vad
+        elif use_vad:
+            resolved_vad = Path(vad_model_path) if vad_model_path else DEFAULT_VAD_MODEL_PATH
+            if vad_model_path is not None or resolved_vad.exists():
+                self.vad = SileroVAD(
+                    model_path=resolved_vad,
+                    threshold=vad_threshold,
+                    min_speech_ratio=min_speech_ratio,
+                )
+            else:
+                print(
+                    "ℹ️  Silero VAD model not found; running without silence gating. "
+                    "Download via: python ml/scripts/download_model.py --model silero"
+                )
         
         print(f"✅ Model loaded: {self.model_path.name}")
         print(f"   Input:  {self.input_name} → {self.input_shape}")
         print(f"   Output: {self.output_name}")
+        print(f"   VAD:    {'enabled' if self.vad is not None else 'disabled'}")
     
     def _softmax(self, logits: np.ndarray) -> np.ndarray:
         """Convert raw logits to probabilities."""
@@ -115,36 +145,53 @@ class VoiceShieldDetector:
     def analyze_file(self, file_path: str) -> Dict:
         """
         Full analysis pipeline for an audio file.
-        
-        Returns:
-            {
-                'file': str,
-                'duration_seconds': float,
-                'is_fake': bool,
-                'confidence': float,
-                'num_windows': int,
-                'window_scores': List[float],
-                'strategy': str,
-                'threshold': float
-            }
+        When Silero VAD is enabled, silence/non-speech windows are skipped
+        before Z-score normalization and deepfake inference.
         """
         audio = load_audio(file_path)
         duration = len(audio) / SAMPLE_RATE
-        
-        chunks = sliding_window(audio, WINDOW_SAMPLES, HOP_SAMPLES)
-        # Reshape each chunk for ONNX
-        chunks = [c.reshape(1, -1) for c in chunks]
-        
-        scores = self.predict_chunks(chunks)
-        is_fake, confidence = self.combine_scores(scores)
-        
+
+        raw_chunks = sliding_window(
+            audio, WINDOW_SAMPLES, HOP_SAMPLES, do_normalize=False
+        )
+
+        window_scores: List[Optional[float]] = []
+        scored_values: List[float] = []
+        speech_ratios: Optional[List[float]] = [] if self.vad is not None else None
+        skipped_windows = 0
+
+        for raw_chunk in raw_chunks:
+            if self.vad is not None:
+                vad_res = self.vad.analyze_chunk(raw_chunk, reset=True)
+                speech_ratios.append(vad_res["speech_ratio"])
+                if not vad_res["has_speech"]:
+                    window_scores.append(None)
+                    skipped_windows += 1
+                    continue
+
+            chunk = normalize(raw_chunk).reshape(1, -1)
+            score = self.predict_chunk(chunk)
+            scored_values.append(score)
+            window_scores.append(round(score, 4))
+
+        if not scored_values:
+            is_fake, confidence, status = False, 0.0, "no_speech"
+        else:
+            is_fake, confidence = self.combine_scores(scored_values)
+            status = "analyzed"
+
         return {
             'file': file_path,
             'duration_seconds': round(duration, 2),
+            'status': status,
             'is_fake': is_fake,
             'confidence': round(confidence, 4),
-            'num_windows': len(chunks),
-            'window_scores': [round(s, 4) for s in scores],
+            'num_windows': len(raw_chunks),
+            'scored_windows': len(scored_values),
+            'skipped_windows': skipped_windows,
+            'window_scores': window_scores,
+            'speech_ratios': speech_ratios,
+            'vad_enabled': self.vad is not None,
             'strategy': self.decision_strategy,
             'threshold': self.threshold
         }
@@ -155,17 +202,35 @@ class VoiceShieldDetector:
         Used by the API for WebSocket-based live detection.
         
         Args:
-            audio_chunk: Raw audio samples (will be padded/trimmed to 3s)
+            audio_chunk: Raw audio samples in [-1, 1] (padded/trimmed to 3s)
         
         Returns:
-            {'is_fake': bool, 'confidence': float, 'score': float}
+            Dict with status ('analyzed' | 'no_speech'), skipped, is_fake, confidence, score
         """
-        chunk = pad_or_trim(audio_chunk, WINDOW_SAMPLES)
-        chunk = normalize(chunk)
-        chunk = chunk.reshape(1, -1)
-        
+        raw_chunk = pad_or_trim(audio_chunk, WINDOW_SAMPLES)
+        speech_ratio: Optional[float] = None
+
+        if self.vad is not None:
+            vad_res = self.vad.analyze_chunk(raw_chunk, reset=True)
+            speech_ratio = vad_res["speech_ratio"]
+            if not vad_res["has_speech"]:
+                return {
+                    'status': 'no_speech',
+                    'skipped': True,
+                    'speech_detected': False,
+                    'speech_ratio': speech_ratio,
+                    'is_fake': False,
+                    'confidence': 0.0,
+                    'score': 0.0,
+                }
+
+        chunk = normalize(raw_chunk).reshape(1, -1)
         score = self.predict_chunk(chunk)
         return {
+            'status': 'analyzed',
+            'skipped': False,
+            'speech_detected': True,
+            'speech_ratio': speech_ratio,
             'is_fake': score > self.threshold,
             'confidence': round(score, 4),
             'score': round(score, 4)
@@ -175,11 +240,10 @@ class VoiceShieldDetector:
 # ─── CLI Usage ───────────────────────────────────────────────────────
 if __name__ == "__main__":
     import sys
-    import json
     
     if len(sys.argv) < 3:
         print("Usage: python inference.py <model.onnx> <audio_file>")
-        print("Example: python inference.py ../models/pretrained/best_model.onnx test.wav")
+        print("Example: python inference.py ml/models/pretrained/best_model.onnx test.wav")
         sys.exit(1)
     
     model_path = sys.argv[1]
