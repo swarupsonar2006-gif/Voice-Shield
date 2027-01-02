@@ -129,7 +129,10 @@ Open interactive API docs at `http://localhost:8000/docs`.
 | Model | Size (MB) | Window | Accuracy | Precision | Recall | F1 | EER | EER Threshold | Latency/win |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
 | **Dhwani** (`best_model.onnx`) | `1204.26` | `48000` (3.0s) | **93.33%** | **100.00%** | **88.00%** | **93.62%** | **13.50%** | `0.0826` | `2010.0 ms` |
+| **Dhwani INT8** (`MatMul`+`Gemm`)* | **`339.11` (-71.8%)** | `48000` (3.0s) | *pending* | *pending* | *pending* | *pending* | *pending* | — | **`1330.1 ms` (2.03×)** |
 | **AASIST-L** (`aasist-l.onnx`) | `0.731` | `64600` (4.04s) | `51.11%` | `53.66%` | `88.00%` | `66.67%` | `64.50%` | `0.9152` | `393.4 ms` |
+
+*\*INT8 quantization probe on 3s sample: `2701.75 → 1330.09 ms/win`, `max_abs_logit_diff=0.20693`, `max_abs_prob_diff=0.00003`, `same_top_class=true`. Full-dataset EER check pending.*
 
 ![Phase 2 Model Comparison](ml/evaluation/benchmark_20270102_073342.png)
 

@@ -1,0 +1,18 @@
+{
+  "input_model": "/content/drive/MyDrive/VoiceShield/models/best_model.onnx",
+  "output_model": "/content/drive/MyDrive/VoiceShield/models/finetuned/dhwani.qint8.onnx",
+  "weight_type": "qint8",
+  "op_types_to_quantize": ["MatMul", "Gemm"],
+  "fp32_size_mb": 1204.2622,
+  "quant_size_mb": 339.1126,
+  "size_reduction_pct": 71.84,
+  "fp32_latency_ms": 2701.75,
+  "quant_latency_ms": 1330.09,
+  "speedup_x": 2.03,
+  "drift": {
+    "max_abs_logit_diff": 0.20693,
+    "max_abs_prob_diff": 3e-05,
+    "same_top_class": true
+  },
+  "decision": "ADOPT dhwani.qint8.onnx (MatMul+Gemm only, skipping Wav2Vec2 WeightNorm pos_conv_embed Conv). Next step: verify full-dataset EER vs FP32 in Colab."
+}
