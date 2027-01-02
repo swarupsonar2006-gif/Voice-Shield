@@ -1,0 +1,62 @@
+{
+  "source": "02_phase2_benchmark.ipynb (Colab CPU run on 2027-01-02)",
+  "notes": [
+    "20 real WhatsApp .mp4 (ftyp3gp4) clips vs 25 fake clips (23 ElevenLabs MP3 incl. 1 duplicate + 2 desktop TTS WAVs).",
+    "Cell 6 ran with VAD disabled because compare_models() previously omitted vad_model_path (fixed).",
+    "AASIST-L apparent inferred_spoof_index=1 reflects 3gp4 compression domain shift (19/20 real FP), NOT reversed native class order."
+  ],
+  "class_order_checks": {
+    "AASIST-L": {
+      "real_windows": 83,
+      "fake_windows": 82,
+      "real_mean_logits": [2.2183, -1.8851],
+      "fake_mean_logits": [1.3431, -1.092],
+      "delta_fake_minus_real": [-0.8751, 0.793],
+      "inferred_spoof_index": 1,
+      "configured_spoof_index": 0,
+      "matches_config": false,
+      "separation_margin": 1.6682
+    },
+    "Dhwani": {
+      "real_windows": 102,
+      "fake_windows": 102,
+      "real_mean_logits": [3.0991, -3.5638],
+      "fake_mean_logits": [-1.7646, 1.6969],
+      "delta_fake_minus_real": [-4.8637, 5.2607],
+      "inferred_spoof_index": 1,
+      "configured_spoof_index": 1,
+      "matches_config": true,
+      "separation_margin": 10.1244
+    }
+  },
+  "benchmark": [
+    {
+      "name": "AASIST-L",
+      "model_size_mb": 0.731,
+      "window_samples": 64600,
+      "vad_enabled": false,
+      "accuracy": 0.5111,
+      "precision": 0.5366,
+      "recall": 0.88,
+      "f1_score": 0.6667,
+      "eer": 0.645,
+      "eer_threshold": 0.9152,
+      "avg_latency_ms": 393.4,
+      "confusion_matrix": {"tp": 22, "fp": 19, "fn": 3, "tn": 1}
+    },
+    {
+      "name": "Dhwani",
+      "model_size_mb": 1204.262,
+      "window_samples": 48000,
+      "vad_enabled": false,
+      "accuracy": 0.9333,
+      "precision": 1.0,
+      "recall": 0.88,
+      "f1_score": 0.9362,
+      "eer": 0.135,
+      "eer_threshold": 0.0826,
+      "avg_latency_ms": 2010.0,
+      "confusion_matrix": {"tp": 22, "fp": 0, "fn": 3, "tn": 20}
+    }
+  ]
+}

@@ -124,6 +124,7 @@ def compare_models(
     fake_dir: str,
     output_dir: str = str(DEFAULT_EVAL_DIR),
     use_vad: bool = True,
+    vad_model_path: Optional[str] = None,
     plot: bool = True,
 ) -> Dict:
     """
@@ -133,10 +134,13 @@ def compare_models(
     entries: List[Dict] = []
     for name, path, preset in model_specs:
         print(f"\n🚀 Benchmarking {name} ({path}, preset={preset})...")
+        kwargs = {"use_vad": use_vad}
+        if vad_model_path:
+            kwargs["vad_model_path"] = vad_model_path
         detector = (
-            VoiceShieldDetector.from_preset(preset, path, use_vad=use_vad)
+            VoiceShieldDetector.from_preset(preset, path, **kwargs)
             if preset
-            else VoiceShieldDetector(path, use_vad=use_vad)
+            else VoiceShieldDetector(path, **kwargs)
         )
         res = evaluate_dataset(detector, real_dir, fake_dir, output_dir=output_dir)
         if not res:
@@ -180,6 +184,7 @@ if __name__ == "__main__":
     parser.add_argument("--dhwani", default=None, help="Path to Dhwani best_model.onnx")
     parser.add_argument("--verify-class-order", action="store_true", help="Only run logit class-order check")
     parser.add_argument("--no-vad", action="store_true")
+    parser.add_argument("--vad-model", default=None, help="Path to silero_vad.onnx")
     parser.add_argument("--no-plot", action="store_true")
     parser.add_argument("--output-dir", default=str(DEFAULT_EVAL_DIR))
     args = parser.parse_args()
@@ -196,7 +201,9 @@ if __name__ == "__main__":
 
     if args.verify_class_order:
         for name, path, preset in specs:
-            det = VoiceShieldDetector.from_preset(preset, path, use_vad=not args.no_vad)
+            det = VoiceShieldDetector.from_preset(
+                preset, path, use_vad=not args.no_vad, vad_model_path=args.vad_model
+            )
             check = verify_class_order(det, args.real_dir, args.fake_dir)
             print(f"\n🔎 Class-Order Check [{name}]:\n{json.dumps(check, indent=2)}")
     else:
@@ -206,5 +213,6 @@ if __name__ == "__main__":
             args.fake_dir,
             output_dir=args.output_dir,
             use_vad=not args.no_vad,
+            vad_model_path=args.vad_model,
             plot=not args.no_plot,
         )

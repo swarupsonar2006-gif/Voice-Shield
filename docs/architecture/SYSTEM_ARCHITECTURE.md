@@ -34,12 +34,11 @@ flowchart TD
 | **Android OS Reality** | Share-to-Scan + Manual Speakerphone Shield | Android 10+ blocks normal apps from capturing downlink cellular call audio directly. No root hacks needed. |
 | **Free / Zero-Cloud-Bill Stack** | MIT/Apache-2.0 models + local/on-device runtime | Avoids paid APIs and heavy cloud hosting requirements (`1.26 GB` Dhwani stays on Colab/laptop demo; `0.73 MB` AASIST-L + `2.2 MB` Silero run anywhere). |
 
-## 3. Verified Local Measurements (Windows CPU)
+## 3. Verified Measurements (Local + Phase 2 Colab Benchmark)
 
 | Component | Size | Verified Result |
 |---|---:|---|
 | `silero_vad.onnx` | `2.20 MB` | Silence `max_prob=0.039`, raw hiss `0.128`, 220 Hz tone filtered (`0.0635 < 0.15`), shifted `sample_silence_and_speech.wav` timestamps by exact `+2.0s` |
-| `aasist-l.onnx` | `0.731 MB` | `sample_tts_scam.wav`: raw logits `[[9.7440, -8.8824]]` → fake `1.0`, `~251–273 ms/win` CPU |
+| `best_model.onnx` (**Dhwani**) | `1204.26 MB` | Empirical `spoof_index=1` (margin `10.1244`). 20 real WhatsApp `3gp4` vs. 25 fake clips (Colab CPU, VAD off): **Acc `93.33%`, Prec `100%`, Rec `88%`, F1 `93.62%`, EER `13.50%`**, `2010.0 ms/win` |
+| `aasist-l.onnx` (**AASIST-L**) | `0.731 MB` | Same Colab set: **Acc `51.11%`, Prec `53.66%`, Rec `88%`, F1 `66.67%`, EER `64.50%`**, `393.4 ms/win` (`FP=19/20` due to `3gp4` WhatsApp compression domain shift → motivates Phase 4 fine-tuning/distillation!) |
 | End-to-end Phase 3 CLI | — | `sample_tts_scam.wav` + mock bank-OTP transcript → `risk_score=98 (HIGH)`, triggered `["spoof", "scam_intent"]` |
-
-*(Balanced real-vs-fake Indic EER benchmarks for **AASIST-L vs. Dhwani** remain pending collection of real recorded clips in Phase 2 Colab run.)*

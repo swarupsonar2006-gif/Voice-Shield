@@ -121,12 +121,24 @@ Open interactive API docs at `http://localhost:8000/docs`.
 
 ---
 
-## 📊 Verified Local Smoke Results (Not Full Dataset EER)
+## 📊 Phase 2 Benchmark Results (Real Colab Run — 20 Real WhatsApp `.mp4`/`3gp4` vs. 25 Fake Clips)
 
-- **`silero_vad.onnx` (`2.20 MB`):** Silence `max_prob=0.039`, raw hiss `0.128`, 220 Hz tone filtered; `sample_silence_and_speech.wav` shifted detected speech timestamps by exact `+2.0s`.
-- **`aasist-l.onnx` (`0.731 MB`):** Caught `sample_tts_scam.wav` at `1.0` spoof probability (`~251–273 ms/win` CPU). Confirmed raw `[-1, 1]` input + `spoof_index=0` (Z-score flips predictions!).
+> Measured via [02_phase2_benchmark.ipynb](ml/notebooks/02_phase2_benchmark.ipynb) on Google Colab CPU.  
+> **Empirical `spoof_index` check (Cell 5):** **Dhwani confirmed `spoof_index=1`** (`matches_config=true`, separation margin `10.1244`). *(Note: Cell 6 ran with VAD disabled because `benchmark.py` previously did not forward `vad_model_path` — fixed now; `ml/data/fake/` also included 1 duplicate ElevenLabs file and 2 desktop TTS WAVs.)*
+
+| Model | Size (MB) | Window | Accuracy | Precision | Recall | F1 | EER | EER Threshold | Latency/win |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| **Dhwani** (`best_model.onnx`) | `1204.26` | `48000` (3.0s) | **93.33%** | **100.00%** | **88.00%** | **93.62%** | **13.50%** | `0.0826` | `2010.0 ms` |
+| **AASIST-L** (`aasist-l.onnx`) | `0.731` | `64600` (4.04s) | `51.11%` | `53.66%` | `88.00%` | `66.67%` | `64.50%` | `0.9152` | `393.4 ms` |
+
+**Key Takeaway:**
+- **Dhwani** nailed all 20 real WhatsApp recordings (`TP=22, FP=0, FN=3, TN=20`) — making it the clear **server / demo primary model** (and teacher for Phase 4 distillation).
+- **AASIST-L** (`0.731 MB`) flagged 19/20 compressed real WhatsApp clips as fake (`TP=22, FP=19, FN=3, TN=1`), proving studio-trained raw-waveform models confuse heavy `3gp4` compression with spoofing until **fine-tuned on Indic + telephony data** (Phase 4). Do **not** flip `AASIST-L`'s `spoof_index` from `0` — the inverted apparent delta came from real-clip compression domain shift.
+
+**Additional Local Smoke Checks:**
+- **`silero_vad.onnx` (`2.20 MB`):** Silence `max_prob=0.039`, raw hiss `0.128`, 220 Hz tone filtered; `sample_silence_and_speech.wav` shifted timestamps by exact `+2.0s`.
 - **Phase 3 end-to-end risk card:** `sample_tts_scam.wav` + mock bank-OTP transcript → **`98 / 100 (HIGH)`**.
-- **Automated suite:** `89 / 89` checks passing (`41` Python tests passed, `1` skipped awaiting `onnx` package).
+- **Automated suite:** `95 / 95` checks passing (`41` Python tests passed, `1` skipped awaiting `onnx` package).
 
 ---
 
