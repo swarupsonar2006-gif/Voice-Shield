@@ -1,0 +1,16 @@
+{
+  "input_model": "ml/models/pretrained/aasist-l.onnx",
+  "output_model": "ml/models/pretrained/aasist-l.qint8.onnx",
+  "weight_type": "qint8",
+  "fp32_size_mb": 0.7306,
+  "quant_size_mb": 0.7492,
+  "size_reduction_pct": -2.55,
+  "fp32_latency_ms": 284.51,
+  "quant_latency_ms": 1397.31,
+  "drift": {
+    "max_abs_logit_diff": 0.7669,
+    "max_abs_prob_diff": 0.0,
+    "same_top_class": true
+  },
+  "decision": "Keep AASIST-L in FP32. Dynamic QInt8 adds QDQ overhead on this tiny 85K-param Conv/GAT graph (+2.55% size, 4.9x slower on x86 CPU). Reserve INT8 quantization for large Linear/MatMul models like Dhwani (1.20 GB)."
+}
