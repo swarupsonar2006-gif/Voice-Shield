@@ -40,16 +40,28 @@ jobs:
             ml/scripts/scam_intent.py \
             ml/scripts/fusion.py \
             ml/scripts/analyze_pipeline.py \
+            ml/scripts/quantize_onnx.py \
+            scripts/ws_test_client.py \
             backend/app/core/config.py \
+            backend/app/core/security.py \
+            backend/app/models/schemas.py \
+            backend/app/services/alert_store.py \
+            backend/app/services/challenge.py \
+            backend/app/services/runtime.py \
+            backend/app/api/routes/system.py \
+            backend/app/api/routes/analysis.py \
+            backend/app/api/routes/speakers.py \
+            backend/app/api/routes/challenge.py \
             backend/app/main.py \
             backend/tests/test_vad_and_inference.py \
             backend/tests/test_api.py \
             backend/tests/test_phase2_tools.py \
-            backend/tests/test_phase3_intelligence.py
+            backend/tests/test_phase3_intelligence.py \
+            backend/tests/test_phase4_optimization.py
 
       - name: Validate Colab notebook JSON
         run: |
-          python -c "import json; nbs = ['ml/notebooks/01_model_experimentation.ipynb', 'ml/notebooks/02_phase2_benchmark.ipynb']; [(_ for _ in ()).throw(AssertionError(p)) for p in nbs for nb in [json.load(open(p, encoding='utf-8'))] if nb.get('nbformat') != 4 or len(nb.get('cells', [])) < 1]; print('Validated notebooks:', len(nbs))"
+          python -c "import json; nbs = ['ml/notebooks/01_model_experimentation.ipynb', 'ml/notebooks/02_phase2_benchmark.ipynb', 'ml/notebooks/03_phase4_distill_and_finetune.ipynb']; [(_ for _ in ()).throw(AssertionError(p)) for p in nbs for nb in [json.load(open(p, encoding='utf-8'))] if nb.get('nbformat') != 4 or len(nb.get('cells', [])) < 1]; print('Validated notebooks:', len(nbs))"
 
       - name: Run ML & API unit tests
         run: |

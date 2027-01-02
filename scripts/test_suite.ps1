@@ -67,29 +67,43 @@ $requiredPaths = @(
     'ml\scripts\scam_intent.py',
     'ml\scripts\fusion.py',
     'ml\scripts\analyze_pipeline.py',
+    'ml\scripts\quantize_onnx.py',
     'ml\notebooks\01_model_experimentation.ipynb',
     'ml\notebooks\02_phase2_benchmark.ipynb',
+    'ml\notebooks\03_phase4_distill_and_finetune.ipynb',
     'ml\models\pretrained\.gitkeep',
     'ml\models\finetuned\.gitkeep',
     'ml\data\real\.gitkeep',
     'ml\data\fake\.gitkeep',
     'ml\data\processed\.gitkeep',
     'ml\evaluation\.gitkeep',
+    'backend\Dockerfile',
     'backend\requirements.txt',
     'backend\app\__init__.py',
     'backend\app\main.py',
     'backend\app\core\__init__.py',
     'backend\app\core\config.py',
+    'backend\app\core\security.py',
     'backend\app\api\__init__.py',
     'backend\app\api\routes\__init__.py',
+    'backend\app\api\routes\system.py',
+    'backend\app\api\routes\analysis.py',
+    'backend\app\api\routes\speakers.py',
+    'backend\app\api\routes\challenge.py',
     'backend\app\models\__init__.py',
+    'backend\app\models\schemas.py',
     'backend\app\services\__init__.py',
+    'backend\app\services\alert_store.py',
+    'backend\app\services\challenge.py',
+    'backend\app\services\runtime.py',
     'backend\app\utils\__init__.py',
+    'scripts\ws_test_client.py',
     'backend\tests\.gitkeep',
     'backend\tests\test_vad_and_inference.py',
     'backend\tests\test_api.py',
     'backend\tests\test_phase2_tools.py',
     'backend\tests\test_phase3_intelligence.py',
+    'backend\tests\test_phase4_optimization.py',
     'mobile\lib\models\.gitkeep',
     'mobile\lib\providers\.gitkeep',
     'mobile\lib\screens\.gitkeep',
@@ -125,9 +139,10 @@ Run-Test -Category 'Config' -TestName 'config.py resolves REPO_ROOT with parents
     ($cfg -match 'parents\[3\]') -and ($cfg -match 'extra="ignore"')
 }
 
-Run-Test -Category 'Config' -TestName 'main.py imports settings and uses sliding-window hop' -Assertion {
-    $main = Get-Content 'c:\voice shield\backend\app\main.py' -Raw
-    ($main -match 'from app\.core\.config import settings') -and ($main -match 'audio_buffer\[hop_size:\]')
+Run-Test -Category 'Config' -TestName 'runtime.py and routes wire settings, security, and sliding-window hop' -Assertion {
+    $rt = Get-Content 'c:\voice shield\backend\app\services\runtime.py' -Raw
+    $an = Get-Content 'c:\voice shield\backend\app\api\routes\analysis.py' -Raw
+    ($rt -match 'from app\.core\.config import settings') -and ($an -match 'audio_buffer\[hop_size:\]') -and ($an -match 'verify_ws_api_key')
 }
 
 Run-Test -Category 'Paths' -TestName 'download_model.py and evaluate.py resolve default dirs relative to __file__' -Assertion {
@@ -154,12 +169,24 @@ Run-Test -Category 'Syntax' -TestName 'All Python files pass py_compile syntax c
         'c:\voice shield\ml\scripts\scam_intent.py',
         'c:\voice shield\ml\scripts\fusion.py',
         'c:\voice shield\ml\scripts\analyze_pipeline.py',
+        'c:\voice shield\ml\scripts\quantize_onnx.py',
+        'c:\voice shield\scripts\ws_test_client.py',
         'c:\voice shield\backend\app\main.py',
         'c:\voice shield\backend\app\core\config.py',
+        'c:\voice shield\backend\app\core\security.py',
+        'c:\voice shield\backend\app\models\schemas.py',
+        'c:\voice shield\backend\app\services\alert_store.py',
+        'c:\voice shield\backend\app\services\challenge.py',
+        'c:\voice shield\backend\app\services\runtime.py',
+        'c:\voice shield\backend\app\api\routes\system.py',
+        'c:\voice shield\backend\app\api\routes\analysis.py',
+        'c:\voice shield\backend\app\api\routes\speakers.py',
+        'c:\voice shield\backend\app\api\routes\challenge.py',
         'c:\voice shield\backend\tests\test_vad_and_inference.py',
         'c:\voice shield\backend\tests\test_api.py',
         'c:\voice shield\backend\tests\test_phase2_tools.py',
-        'c:\voice shield\backend\tests\test_phase3_intelligence.py'
+        'c:\voice shield\backend\tests\test_phase3_intelligence.py',
+        'c:\voice shield\backend\tests\test_phase4_optimization.py'
     )
     & python -m py_compile @pyFiles
     $LASTEXITCODE -eq 0

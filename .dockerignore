@@ -1,0 +1,13 @@
+.git
+.env
+__pycache__
+*.pyc
+venv
+.venv
+ml/data/real/*
+ml/data/fake/*
+ml/models/pretrained/*.onnx
+ml/models/finetuned/*
+*.db
+mobile
+docs

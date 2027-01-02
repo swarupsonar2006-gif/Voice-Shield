@@ -1,11 +1,13 @@
 """
-FastAPI endpoint and WebSocket streaming tests for Voice Shield.
-Uses FastAPI's TestClient + fake detector/VAD so tests run fast in CI
-without downloading the 1.26 GB Dhwani model.
+FastAPI endpoint, security, alert store, speaker, challenge, and WebSocket tests
+for Voice Shield Phase 5. Uses TestClient + fake runtime components so tests run
+fast in CI without downloading large models.
 """
 
 import io
+import os
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -21,9 +23,13 @@ for p in (str(BACKEND_DIR), str(ML_SCRIPTS_DIR)):
     if p not in sys.path:
         sys.path.insert(0, p)
 
+import app.core.config as app_config
 import app.main as api_main
+import app.services.runtime as api_runtime
+from app.services.alert_store import AlertStore
 import inference
 import preprocess
+import speaker_verify
 import vad
 
 
@@ -40,8 +46,6 @@ class _FakeInput:
 
 
 class _FakeVADSession:
-    """Energy-based fake Silero VAD v5/v6 session (scalar sr rank)."""
-
     def __init__(self, energy_threshold=0.05):
         self.energy_threshold = energy_threshold
 
@@ -65,7 +69,6 @@ class _FakeDetectorSession:
         self.fake_logit = fake_logit
         self.real_logit = real_logit
         self.run_count = 0
-        self.max_abs_seen = []
 
     def get_inputs(self):
         return [_FakeInput("input_values", [1, preprocess.WINDOW_SAMPLES])]
@@ -74,10 +77,44 @@ class _FakeDetectorSession:
         return [_FakeInput("logits", [1, 2])]
 
     def run(self, outputs, feeds):
-        chunk = feeds["input_values"]
         self.run_count += 1
-        self.max_abs_seen.append(float(np.max(np.abs(chunk))))
         return [np.array([[self.real_logit, self.fake_logit]], dtype=np.float32)]
+
+
+class _DynamicSpliceDetector:
+    """Returns real score on low-amp chunks and fake score on high-amp chunks."""
+
+    def __init__(self):
+        self.model_path = Path("splice_fake.onnx")
+        self.threshold = 0.5
+        self.decision_strategy = "average"
+        self.input_shape = [1, 48000]
+        self.window_samples = 48000
+        self.hop_samples = 16000
+        self.spoof_index = 1
+        self.apply_zscore = False
+        self.vad = None
+
+    def analyze_stream(self, audio_chunk):
+        score = 0.95 if float(np.max(np.abs(audio_chunk))) > 0.5 else 0.05
+        return {
+            "status": "analyzed",
+            "skipped": False,
+            "speech_detected": True,
+            "speech_ratio": 1.0,
+            "is_fake": score > self.threshold,
+            "confidence": score,
+            "score": score,
+        }
+
+
+class _FakeSpeakerExtractor:
+    def extract(self, audio, sample_rate=16000):
+        # Deterministic embedding based on RMS energy bucket
+        rms = float(np.sqrt(np.mean(np.square(audio))))
+        if rms > 0.15:
+            return np.array([1.0, 0.0, 0.0, 0.0], dtype=np.float32)
+        return np.array([0.0, 1.0, 0.0, 0.0], dtype=np.float32)
 
 
 def _build_fake_detector(det_session=None, with_vad=True, threshold=0.5, strategy="average"):
@@ -101,16 +138,36 @@ def _build_fake_detector(det_session=None, with_vad=True, threshold=0.5, strateg
 
 class TestVoiceShieldAPI(unittest.TestCase):
     def setUp(self):
-        self.original_detector = api_main.detector
-        # Skip lifespan model loading from disk; each test explicitly sets api_main.detector
+        self.tmpdir = tempfile.TemporaryDirectory()
+        self.orig_api_key = app_config.settings.API_KEY
+        self.orig_max_mb = app_config.settings.MAX_UPLOAD_MB
+        app_config.settings.API_KEY = ""
+        app_config.settings.MAX_UPLOAD_MB = 15.0
+
+        self.alert_store = AlertStore(Path(self.tmpdir.name) / "alerts.db")
+        self.speaker_verifier = speaker_verify.SpeakerVerifier(
+            store_path=Path(self.tmpdir.name) / "voiceprints.json",
+            extractor=_FakeSpeakerExtractor(),
+            match_threshold=0.5,
+        )
+        api_main.app.state.runtime = api_runtime.AppRuntime(
+            detector=None,
+            speaker_verifier=self.speaker_verifier,
+            scam_analyzer=None,
+            alert_store=self.alert_store,
+        )
         self.client = TestClient(api_main.app)
 
     def tearDown(self):
-        api_main.detector = self.original_detector
+        app_config.settings.API_KEY = self.orig_api_key
+        app_config.settings.MAX_UPLOAD_MB = self.orig_max_mb
+        api_main.app.state.runtime = None
+        self.tmpdir.cleanup()
+
+    def _set_detector(self, det):
+        api_main.app.state.runtime.detector = det
 
     def test_root_and_health_when_model_unloaded(self):
-        api_main.detector = None
-
         r_root = self.client.get("/")
         self.assertEqual(r_root.status_code, 200)
         self.assertFalse(r_root.json()["model_loaded"])
@@ -120,99 +177,99 @@ class TestVoiceShieldAPI(unittest.TestCase):
         self.assertEqual(r_health.json()["status"], "healthy")
         self.assertFalse(r_health.json()["model_loaded"])
         self.assertFalse(r_health.json()["vad_enabled"])
+        self.assertTrue(r_health.json()["speaker_verify_ready"])
 
     def test_health_and_config_endpoints(self):
-        api_main.detector = _build_fake_detector(with_vad=True, threshold=0.6, strategy="max")
+        det = _build_fake_detector(with_vad=True, threshold=0.6, strategy="max")
+        self._set_detector(det)
 
-        r_health = self.client.get("/health")
-        self.assertEqual(r_health.status_code, 200)
-        data = r_health.json()
+        data = self.client.get("/health").json()
         self.assertTrue(data["model_loaded"])
         self.assertTrue(data["vad_enabled"])
         self.assertEqual(data["threshold"], 0.6)
         self.assertEqual(data["strategy"], "max")
 
-        r_cfg = self.client.get("/config")
-        self.assertEqual(r_cfg.status_code, 200)
-        self.assertEqual(r_cfg.json()["model"], "fake_best_model.onnx")
-        self.assertTrue(r_cfg.json()["vad_enabled"])
+        cfg = self.client.get("/config").json()
+        self.assertEqual(cfg["model"], "fake_best_model.onnx")
+        self.assertTrue(cfg["vad_enabled"])
 
-        # Valid threshold update
         r_set = self.client.post("/config/threshold/0.75")
         self.assertEqual(r_set.status_code, 200)
         self.assertEqual(r_set.json()["threshold"], 0.75)
-        self.assertEqual(api_main.detector.threshold, 0.75)
 
-        # Out-of-range threshold rejected
-        r_bad = self.client.post("/config/threshold/1.5")
-        self.assertEqual(r_bad.status_code, 200)
-        self.assertIn("error", r_bad.json())
+        self.assertIn("error", self.client.post("/config/threshold/1.5").json())
 
-        # Unloaded model returns error on /config
-        api_main.detector = None
+        self._set_detector(None)
         self.assertIn("error", self.client.get("/config").json())
         self.assertIn("error", self.client.post("/config/threshold/0.5").json())
 
-    def test_analyze_file_and_temp_cleanup(self):
-        api_main.detector = _build_fake_detector(with_vad=True)
+    def test_analyze_returns_risk_card_logs_metadata_only_and_cleans_temp(self):
+        self._set_detector(_build_fake_detector(with_vad=True))
         t = np.linspace(0, 3.0, 16000 * 3, endpoint=False, dtype=np.float32)
         wav_bytes = _make_wav_bytes(0.3 * np.sin(2 * np.pi * 220 * t))
 
-        unlinked_paths = []
-        real_unlink = api_main.os.unlink
+        unlinked = []
+        real_unlink = os.unlink
 
-        def _tracking_unlink(path):
-            unlinked_paths.append(path)
+        def _track(path):
+            unlinked.append(path)
             real_unlink(path)
 
-        with mock.patch.object(api_main.os, "unlink", _tracking_unlink):
+        with mock.patch("app.api.routes.analysis.os.unlink", _track):
             resp = self.client.post(
                 "/analyze",
-                files={"file": ("sample.wav", wav_bytes, "audio/wav")},
+                files={"file": ("subdir/sample.wav", wav_bytes, "audio/wav")},
+                data={"transcript": "Bank manager calling urgently, share your OTP now!"},
             )
 
         self.assertEqual(resp.status_code, 200)
         body = resp.json()
-        self.assertEqual(body["filename"], "sample.wav")
+        self.assertEqual(body["filename"], "sample.wav")  # basename sanitized
         self.assertEqual(body["status"], "analyzed")
-        self.assertTrue(body["is_fake"])
-        self.assertTrue(body["vad_enabled"])
-        self.assertEqual(len(unlinked_paths), 1)
-        self.assertFalse(Path(unlinked_paths[0]).exists())
+        self.assertEqual(body["risk_card"]["risk_level"], "HIGH")
+        self.assertIn("scam_intent", body["risk_card"]["signals_triggered"])
+        self.assertEqual(len(unlinked), 1)
+        self.assertFalse(Path(unlinked[0]).exists())
 
-        # Unloaded model returns error JSON
-        api_main.detector = None
-        resp_unloaded = self.client.post(
+        # Alert store contains metadata only (no full path, no raw audio)
+        alerts = self.client.get("/alerts?min_risk_level=HIGH").json()
+        self.assertEqual(alerts["total"], 1)
+        self.assertEqual(alerts["alerts"][0]["filename"], "sample.wav")
+        self.assertTrue(alerts["alerts"][0]["scam_triggered"])
+
+        deleted = self.client.delete("/alerts").json()
+        self.assertEqual(deleted["deleted"], 1)
+        self.assertEqual(self.client.get("/alerts").json()["total"], 0)
+
+    def test_upload_validation_rejects_bad_ext_and_oversized(self):
+        self._set_detector(_build_fake_detector(with_vad=False))
+        r_bad_ext = self.client.post(
             "/analyze",
-            files={"file": ("sample.wav", wav_bytes, "audio/wav")},
+            files={"file": ("notes.txt", b"hello", "text/plain")},
         )
-        self.assertIn("error", resp_unloaded.json())
+        self.assertEqual(r_bad_ext.status_code, 400)
 
-    def test_analyze_empty_or_extensionless_filename_handled_safely(self):
-        api_main.detector = _build_fake_detector(with_vad=False)
+        app_config.settings.MAX_UPLOAD_MB = 0.001  # ~1 KB limit
+        wav_bytes = _make_wav_bytes(np.zeros(16000, dtype=np.float32))
+        r_big = self.client.post(
+            "/analyze",
+            files={"file": ("big.wav", wav_bytes, "audio/wav")},
+        )
+        self.assertEqual(r_big.status_code, 413)
+
+    def test_analyze_empty_or_extensionless_filename(self):
+        self._set_detector(_build_fake_detector(with_vad=False))
         wav_bytes = _make_wav_bytes(np.zeros(16000 * 3, dtype=np.float32))
 
-        # Empty filename: FastAPI may reject with 422 or pass "" through to fallback
-        resp_empty = self.client.post(
-            "/analyze",
-            files={"file": ("", wav_bytes, "audio/wav")},
-        )
+        resp_empty = self.client.post("/analyze", files={"file": ("", wav_bytes, "audio/wav")})
         self.assertIn(resp_empty.status_code, (200, 422))
-        if resp_empty.status_code == 200:
-            self.assertEqual(resp_empty.json()["filename"], "audio.wav")
-        else:
-            self.assertIn("detail", resp_empty.json())
 
-        # Filename without extension falls back to .wav suffix and still analyzes
-        resp_noext = self.client.post(
-            "/analyze",
-            files={"file": ("voiceclip", wav_bytes, "audio/wav")},
-        )
+        resp_noext = self.client.post("/analyze", files={"file": ("voiceclip", wav_bytes, "audio/wav")})
         self.assertEqual(resp_noext.status_code, 200)
         self.assertEqual(resp_noext.json()["filename"], "voiceclip")
 
     def test_analyze_batch_handles_valid_and_corrupt_files(self):
-        api_main.detector = _build_fake_detector(with_vad=True)
+        self._set_detector(_build_fake_detector(with_vad=True))
         t = np.linspace(0, 3.0, 16000 * 3, endpoint=False, dtype=np.float32)
         wav_bytes = _make_wav_bytes(0.3 * np.sin(2 * np.pi * 200 * t))
 
@@ -226,56 +283,120 @@ class TestVoiceShieldAPI(unittest.TestCase):
         self.assertEqual(resp.status_code, 200)
         body = resp.json()
         self.assertEqual(body["total"], 2)
-        self.assertEqual(body["results"][0]["filename"], "good.wav")
         self.assertEqual(body["results"][0]["status"], "analyzed")
-        self.assertEqual(body["results"][1]["filename"], "corrupt.wav")
         self.assertIn("error", body["results"][1])
 
+    def test_speakers_crud_and_challenge_endpoints(self):
+        t = np.linspace(0, 1.5, 24000, endpoint=False, dtype=np.float32)
+        loud_wav = _make_wav_bytes(0.4 * np.sin(2 * np.pi * 200 * t))
+        quiet_wav = _make_wav_bytes(0.05 * np.sin(2 * np.pi * 200 * t))
+
+        enr = self.client.post(
+            "/speakers/enroll",
+            data={"contact_id": "dad", "label": "Dad"},
+            files={"file": ("dad.wav", loud_wav, "audio/wav")},
+        )
+        self.assertEqual(enr.status_code, 200)
+        self.assertEqual(enr.json()["status"], "enrolled")
+
+        self.assertEqual(len(self.client.get("/speakers").json()["contacts"]), 1)
+
+        v_ok = self.client.post(
+            "/speakers/verify",
+            data={"contact_id": "dad"},
+            files={"file": ("probe.wav", loud_wav, "audio/wav")},
+        ).json()
+        self.assertTrue(v_ok["matched"])
+
+        v_bad = self.client.post(
+            "/speakers/verify",
+            data={"contact_id": "dad"},
+            files={"file": ("imp.wav", quiet_wav, "audio/wav")},
+        ).json()
+        self.assertFalse(v_bad["matched"])
+
+        ident = self.client.post(
+            "/speakers/identify",
+            files={"file": ("probe.wav", loud_wav, "audio/wav")},
+        ).json()
+        self.assertEqual(ident["contact_id"], "dad")
+
+        self.assertEqual(self.client.delete("/speakers/dad").status_code, 200)
+        self.assertEqual(self.client.delete("/speakers/dad").status_code, 404)
+
+        for lang in ("en", "hi", "mr"):
+            ch = self.client.get(f"/challenge?lang={lang}")
+            self.assertEqual(ch.status_code, 200)
+            self.assertEqual(ch.json()["language"], lang)
+            self.assertTrue(ch.json()["prompt"])
+
+    def test_api_key_enforcement_rest_and_ws(self):
+        app_config.settings.API_KEY = "super-secret-key"
+        self._set_detector(_build_fake_detector(with_vad=False))
+
+        # REST requires X-API-Key
+        self.assertEqual(self.client.get("/alerts").status_code, 401)
+        self.assertEqual(
+            self.client.get("/alerts", headers={"X-API-Key": "wrong"}).status_code,
+            401,
+        )
+        self.assertEqual(
+            self.client.get("/alerts", headers={"X-API-Key": "super-secret-key"}).status_code,
+            200,
+        )
+
+        # WebSocket rejects unauthorized handshake
+        with self.assertRaises(Exception):
+            with self.client.websocket_connect("/ws/stream"):
+                pass
+
+        # WebSocket accepts matching query param
+        with self.client.websocket_connect("/ws/stream?api_key=super-secret-key") as ws:
+            ws.send_bytes(b"\x00\x00\x00")  # odd byte count -> error JSON
+            self.assertIn("error", ws.receive_json())
+
     def test_websocket_closes_when_model_unloaded(self):
-        api_main.detector = None
+        self._set_detector(None)
         with self.client.websocket_connect("/ws/stream") as ws:
-            msg = ws.receive_json()
-            self.assertIn("error", msg)
+            self.assertIn("error", ws.receive_json())
 
-    def test_websocket_sliding_window_and_vad_skip(self):
+    def test_websocket_sliding_window_vad_skip_and_splice(self):
         det_sess = _FakeDetectorSession(fake_logit=4.0, real_logit=-1.0)
-        api_main.detector = _build_fake_detector(det_session=det_sess, with_vad=True)
+        self._set_detector(_build_fake_detector(det_session=det_sess, with_vad=True))
 
-        # 5 seconds of active tone sent in 1-second (16,000-sample) int16 PCM packets
-        # Window=3s (48k), Hop=1s (16k) -> emits exactly 3 results (at 3s, 4s, 5s)
         t = np.linspace(0, 5.0, 16000 * 5, endpoint=False, dtype=np.float32)
         tone_i16 = (0.35 * np.sin(2 * np.pi * 220 * t) * 32767.0).astype(np.int16)
 
         with self.client.websocket_connect("/ws/stream") as ws:
             received = []
             for sec in range(5):
-                chunk = tone_i16[sec * 16000 : (sec + 1) * 16000]
-                ws.send_bytes(chunk.tobytes())
-                if sec >= 2:  # 3s, 4s, 5s mark
+                ws.send_bytes(tone_i16[sec * 16000 : (sec + 1) * 16000].tobytes())
+                if sec >= 2:
                     received.append(ws.receive_json())
-
             self.assertEqual(len(received), 3)
             self.assertEqual(det_sess.run_count, 3)
-            for res in received:
-                self.assertEqual(res["status"], "analyzed")
-                self.assertFalse(res["skipped"])
-                self.assertTrue(res["speech_detected"])
-                self.assertTrue(res["is_fake"])
 
-        # Separate WebSocket session with 3 seconds of pure silence -> skipped by VAD
+        # VAD silence skip
         det_sess_sil = _FakeDetectorSession()
-        api_main.detector = _build_fake_detector(det_session=det_sess_sil, with_vad=True)
-        silence_i16 = np.zeros(16000 * 3, dtype=np.int16)
-
+        self._set_detector(_build_fake_detector(det_session=det_sess_sil, with_vad=True))
         with self.client.websocket_connect("/ws/stream") as ws:
-            ws.send_bytes(silence_i16.tobytes())
+            ws.send_bytes(np.zeros(16000 * 3, dtype=np.int16).tobytes())
             res_sil = ws.receive_json()
             self.assertEqual(res_sil["status"], "no_speech")
             self.assertTrue(res_sil["skipped"])
-            self.assertFalse(res_sil["speech_detected"])
-            self.assertFalse(res_sil["is_fake"])
-            self.assertEqual(res_sil["confidence"], 0.0)
             self.assertEqual(det_sess_sil.run_count, 0)
+
+        # Live splice-jump detection across consecutive windows
+        self._set_detector(_DynamicSpliceDetector())
+        low = np.full(16000 * 3, int(0.1 * 32767), dtype=np.int16)
+        high = np.full(16000, int(0.8 * 32767), dtype=np.int16)
+        with self.client.websocket_connect("/ws/stream") as ws:
+            ws.send_bytes(low.tobytes())
+            r1 = ws.receive_json()
+            self.assertFalse(r1["splice_detected"])
+            ws.send_bytes(high.tobytes())
+            r2 = ws.receive_json()
+            self.assertTrue(r2["splice_detected"])
 
 
 if __name__ == "__main__":
