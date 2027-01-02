@@ -19,14 +19,13 @@ import soundfile as sf
 from scipy import signal
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from preprocess import SAMPLE_RATE, load_audio
+from preprocess import AUDIO_EXTENSIONS, SAMPLE_RATE, find_ffmpeg, load_audio
 
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_REAL_DIR = REPO_ROOT / "ml" / "data" / "real"
 DEFAULT_FAKE_DIR = REPO_ROOT / "ml" / "data" / "fake"
 DEFAULT_OUT_DIR = REPO_ROOT / "ml" / "data" / "processed" / "compressed"
-AUDIO_EXTENSIONS = {".wav", ".mp3", ".flac", ".ogg", ".m4a"}
 
 
 def _list_audio(directory: Path) -> List[Path]:
@@ -132,7 +131,7 @@ def compress_folder(
     """Create compressed/telephony copies for every clip in src_dir."""
     dst_dir.mkdir(parents=True, exist_ok=True)
     files = _list_audio(src_dir)
-    ffmpeg = shutil.which("ffmpeg") if use_ffmpeg_if_available else None
+    ffmpeg = find_ffmpeg() if use_ffmpeg_if_available else None
     mode = "ffmpeg_opus_24k" if ffmpeg else "python_pstn_mulaw"
     processed = 0
     errors: List[str] = []

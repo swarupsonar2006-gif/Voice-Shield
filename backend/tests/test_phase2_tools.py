@@ -176,6 +176,10 @@ class TestPhase2Tools(unittest.TestCase):
         silence_deg = prepare_dataset.simulate_telephony_codec(np.zeros(1600, dtype=np.float32), sr=16000)
         self.assertTrue(np.isfinite(silence_deg).all())
 
+        self.assertIn(".mp4", preprocess.AUDIO_EXTENSIONS)
+        self.assertIn(".3gp", preprocess.AUDIO_EXTENSIONS)
+        self.assertIn(".opus", preprocess.AUDIO_EXTENSIONS)
+
         with tempfile.TemporaryDirectory() as tmp:
             rdir = Path(tmp) / "real"
             fdir = Path(tmp) / "fake"

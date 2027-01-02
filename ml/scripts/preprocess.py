@@ -3,6 +3,8 @@ Voice Shield — ML Audio Preprocessing Pipeline
 Handles audio loading, resampling, windowing, and normalization.
 """
 
+import shutil
+import subprocess
 import numpy as np
 import librosa
 from typing import List, Tuple, Optional
@@ -14,21 +16,83 @@ WINDOW_DURATION = 3.0        # seconds per analysis window
 WINDOW_SAMPLES = int(SAMPLE_RATE * WINDOW_DURATION)  # 48000
 HOP_DURATION = 1.0           # seconds between window starts (2s overlap)
 HOP_SAMPLES = int(SAMPLE_RATE * HOP_DURATION)        # 16000
+AUDIO_EXTENSIONS = {
+    ".wav", ".mp3", ".flac", ".ogg", ".m4a", ".mp4", ".3gp", ".opus", ".aac", ".webm"
+}
+
+
+def find_ffmpeg() -> Optional[str]:
+    """Return ffmpeg executable path from PATH or imageio-ffmpeg, if available."""
+    exe = shutil.which("ffmpeg")
+    if exe:
+        return exe
+    try:
+        import imageio_ffmpeg
+
+        return imageio_ffmpeg.get_ffmpeg_exe()
+    except Exception:
+        return None
+
+
+def _load_with_pyav(file_path: str, sr: int = SAMPLE_RATE) -> np.ndarray:
+    """Decode compressed audio containers (.mp4/.3gp/.m4a/.aac/.opus) via PyAV."""
+    import av
+
+    resampler = av.audio.resampler.AudioResampler(format="flt", layout="mono", rate=sr)
+    chunks: List[np.ndarray] = []
+    with av.open(file_path) as container:
+        if not container.streams.audio:
+            raise ValueError(f"No audio stream found in {file_path}")
+        for frame in container.decode(audio=0):
+            for resampled in resampler.resample(frame):
+                chunks.append(resampled.to_ndarray().reshape(-1))
+        for resampled in resampler.resample(None):
+            chunks.append(resampled.to_ndarray().reshape(-1))
+    if not chunks:
+        return np.array([], dtype=np.float32)
+    return np.concatenate(chunks).astype(np.float32)
+
+
+def _load_with_ffmpeg(file_path: str, ffmpeg_exe: str, sr: int = SAMPLE_RATE) -> np.ndarray:
+    """Decode any audio container via ffmpeg to raw 16 kHz mono float32 PCM."""
+    proc = subprocess.run(
+        [
+            ffmpeg_exe, "-v", "error", "-i", file_path,
+            "-f", "f32le", "-acodec", "pcm_f32le",
+            "-ac", "1", "-ar", str(sr), "pipe:1",
+        ],
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        check=False,
+    )
+    if proc.returncode != 0:
+        err = proc.stderr.decode("utf-8", errors="ignore").strip()
+        raise RuntimeError(f"ffmpeg failed decoding '{file_path}': {err}")
+    return np.frombuffer(proc.stdout, dtype=np.float32).copy()
 
 
 def load_audio(file_path: str, sr: int = SAMPLE_RATE) -> np.ndarray:
     """
     Load and resample an audio file to mono at the target sample rate.
-    
-    Args:
-        file_path: Path to the audio file (wav, mp3, flac, etc.)
-        sr: Target sample rate (default 16kHz)
-    
-    Returns:
-        1D numpy array of audio samples, float32
+    Uses librosa/soundfile first, then falls back to PyAV or ffmpeg for
+    WhatsApp/mobile containers (.mp4, .3gp, .m4a, .aac, .opus, .webm).
     """
-    audio, _ = librosa.load(file_path, sr=sr, mono=True)
-    return audio.astype(np.float32)
+    try:
+        audio, _ = librosa.load(file_path, sr=sr, mono=True)
+        return audio.astype(np.float32)
+    except Exception as first_err:
+        try:
+            return _load_with_pyav(file_path, sr=sr)
+        except ImportError:
+            pass
+        ffmpeg_exe = find_ffmpeg()
+        if ffmpeg_exe:
+            return _load_with_ffmpeg(file_path, ffmpeg_exe, sr=sr)
+        raise RuntimeError(
+            f"Cannot decode '{file_path}' ({first_err}). "
+            "Install PyAV (`pip install av`) or imageio-ffmpeg (`pip install imageio-ffmpeg`) "
+            "or system FFmpeg to read WhatsApp .mp4/.3gp/.m4a/.opus audio."
+        ) from first_err
 
 
 def normalize(audio: np.ndarray) -> np.ndarray:

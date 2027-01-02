@@ -69,7 +69,9 @@ class Settings(BaseSettings):
     WINDOW_SECONDS: float = 3.0
     HOP_SECONDS: float = 1.0
     MAX_UPLOAD_MB: float = 15.0
-    ALLOWED_AUDIO_EXTENSIONS: list[str] = [".wav", ".mp3", ".flac", ".ogg", ".m4a"]
+    ALLOWED_AUDIO_EXTENSIONS: list[str] = [
+        ".wav", ".mp3", ".flac", ".ogg", ".m4a", ".mp4", ".3gp", ".opus", ".aac", ".webm"
+    ]
 
     # Security
     API_KEY: str = ""  # When non-empty, enforced via X-API-Key header

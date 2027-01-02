@@ -18,11 +18,10 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from evaluate import evaluate_dataset
 from inference import VoiceShieldDetector
 from plot_scores import plot_benchmark_comparison
-from preprocess import load_audio, sliding_window
+from preprocess import AUDIO_EXTENSIONS, load_audio, sliding_window
 
 
 DEFAULT_EVAL_DIR = Path(__file__).resolve().parents[1] / "evaluation"
-AUDIO_EXTENSIONS = {".wav", ".mp3", ".flac", ".ogg", ".m4a"}
 
 
 def _list_audio(directory: str) -> List[str]:

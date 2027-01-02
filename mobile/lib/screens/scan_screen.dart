@@ -39,7 +39,7 @@ class _ScanScreenState extends State<ScanScreen> {
   Future<void> _pickFile() async {
     final result = await FilePicker.platform.pickFiles(
       type: FileType.custom,
-      allowedExtensions: ['wav', 'mp3', 'flac', 'ogg', 'm4a'],
+      allowedExtensions: ['wav', 'mp3', 'flac', 'ogg', 'm4a', 'mp4', '3gp', 'opus', 'aac', 'webm'],
     );
     if (result != null && result.files.single.path != null) {
       setState(() {

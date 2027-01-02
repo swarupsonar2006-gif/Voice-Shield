@@ -53,7 +53,7 @@ class _ContactsScreenState extends State<ContactsScreen> {
     final labelCtrl = TextEditingController();
     final picked = await FilePicker.platform.pickFiles(
       type: FileType.custom,
-      allowedExtensions: ['wav', 'mp3', 'flac', 'ogg', 'm4a'],
+      allowedExtensions: ['wav', 'mp3', 'flac', 'ogg', 'm4a', 'mp4', '3gp', 'opus', 'aac', 'webm'],
     );
     final filePath = picked?.files.single.path;
     if (filePath == null || !mounted) return;

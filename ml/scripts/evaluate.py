@@ -13,7 +13,7 @@ from pathlib import Path
 from datetime import datetime
 
 sys.path.insert(0, os.path.dirname(__file__))
-from preprocess import load_audio, sliding_window, SAMPLE_RATE, WINDOW_SAMPLES, HOP_SAMPLES
+from preprocess import AUDIO_EXTENSIONS, load_audio, sliding_window, SAMPLE_RATE, WINDOW_SAMPLES, HOP_SAMPLES
 from inference import VoiceShieldDetector
 
 
@@ -39,11 +39,9 @@ def evaluate_dataset(
         Dictionary with all metrics
     """
     
-    audio_extensions = {'.wav', '.mp3', '.flac', '.ogg', '.m4a'}
-    
     def get_audio_files(directory):
         files = []
-        for ext in audio_extensions:
+        for ext in AUDIO_EXTENSIONS:
             files.extend(glob.glob(os.path.join(directory, f"*{ext}")))
         return sorted(files)
     
