@@ -87,8 +87,11 @@ def plot_timeline(
     ax.grid(True, linestyle=":", alpha=0.6)
 
     clip_name = Path(result.get("file", "audio")).name
+    if len(clip_name) > 42:
+        clip_name = clip_name[:39] + "..."
     verdict = "NO SPEECH" if result.get("status") == "no_speech" else ("FAKE" if result.get("is_fake") else "REAL")
-    ax.set_title(title or f"Voice Shield Timeline — {clip_name} ({verdict}, score={result.get('confidence', 0.0):.3f})")
+    default_title = f"Voice Shield Timeline — {clip_name}\nVerdict: {verdict} (score={result.get('confidence', 0.0):.3f})"
+    ax.set_title(title or default_title, fontsize=11)
     ax.legend(loc="best", fontsize=9)
 
     out = Path(output_path)
@@ -117,25 +120,31 @@ def plot_benchmark_comparison(
     x = np.arange(len(labels))
     w = 0.25
 
-    ax1.bar(x - w, acc, width=w, label="Accuracy % (↑)", color="#1f6feb")
-    ax1.bar(x, f1, width=w, label="F1 % (↑)", color="#2ea043")
-    ax1.bar(x + w, eer, width=w, label="EER % (↓)", color="#d93025")
+    b1 = ax1.bar(x - w, acc, width=w, label="Accuracy % (↑)", color="#1f6feb")
+    b2 = ax1.bar(x, f1, width=w, label="F1 % (↑)", color="#2ea043")
+    b3 = ax1.bar(x + w, eer, width=w, label="EER % (↓)", color="#d93025")
+    for bars in (b1, b2, b3):
+        for bar in bars:
+            h = bar.get_height()
+            ax1.text(bar.get_x() + bar.get_width() / 2, h + 1.5, f"{h:.1f}", ha="center", va="bottom", fontsize=7.5)
     ax1.set_xticks(x)
     ax1.set_xticklabels(labels)
-    ax1.set_ylim(0, 108)
+    ax1.set_ylim(0, 114)
     ax1.set_ylabel("Percentage (%)")
     ax1.set_title("Detection Quality")
     ax1.grid(axis="y", linestyle=":", alpha=0.6)
     ax1.legend(fontsize=8)
 
+    max_lat = max(latency, default=1.0)
     ax2.bar(x, latency, width=0.45, color="#8250df")
     ax2.set_xticks(x)
     ax2.set_xticklabels(labels)
+    ax2.set_ylim(0, max_lat * 1.18 if max_lat > 0 else 1.0)
     ax2.set_ylabel("Avg Latency / Window (ms, ↓)")
     ax2.set_title("CPU Inference Latency")
     ax2.grid(axis="y", linestyle=":", alpha=0.6)
     for i, val in enumerate(latency):
-        ax2.text(i, val + max(latency, default=1) * 0.02, f"{val:.1f} ms", ha="center", fontsize=9)
+        ax2.text(i, val + max_lat * 0.03, f"{val:.1f} ms", ha="center", va="bottom", fontsize=9)
 
     fig.suptitle("Voice Shield — Phase 2 Model Comparison", fontsize=12, fontweight="bold")
     out = Path(output_path)

@@ -131,6 +131,8 @@ Open interactive API docs at `http://localhost:8000/docs`.
 | **Dhwani** (`best_model.onnx`) | `1204.26` | `48000` (3.0s) | **93.33%** | **100.00%** | **88.00%** | **93.62%** | **13.50%** | `0.0826` | `2010.0 ms` |
 | **AASIST-L** (`aasist-l.onnx`) | `0.731` | `64600` (4.04s) | `51.11%` | `53.66%` | `88.00%` | `66.67%` | `64.50%` | `0.9152` | `393.4 ms` |
 
+![Phase 2 Model Comparison](ml/evaluation/benchmark_20270102_073342.png)
+
 **Key Takeaway:**
 - **Dhwani** nailed all 20 real WhatsApp recordings (`TP=22, FP=0, FN=3, TN=20`) — making it the clear **server / demo primary model** (and teacher for Phase 4 distillation).
 - **AASIST-L** (`0.731 MB`) flagged 19/20 compressed real WhatsApp clips as fake (`TP=22, FP=19, FN=3, TN=1`), proving studio-trained raw-waveform models confuse heavy `3gp4` compression with spoofing until **fine-tuned on Indic + telephony data** (Phase 4). Do **not** flip `AASIST-L`'s `spoof_index` from `0` — the inverted apparent delta came from real-clip compression domain shift.
