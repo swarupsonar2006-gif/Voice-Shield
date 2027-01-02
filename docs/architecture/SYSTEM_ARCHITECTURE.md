@@ -39,8 +39,8 @@ flowchart TD
 | Component | Size | Verified Result |
 |---|---:|---|
 | `silero_vad.onnx` | `2.20 MB` | Silence `max_prob=0.039`, raw hiss `0.128`, 220 Hz tone filtered (`0.0635 < 0.15`), shifted `sample_silence_and_speech.wav` timestamps by exact `+2.0s` |
-| `best_model.onnx` (**Dhwani FP32**) | `1204.26 MB` | Empirical `spoof_index=1` (margin `10.1244`). 20 real WhatsApp `3gp4` vs. 25 fake clips (Colab CPU, VAD off): **Acc `93.33%`, Prec `100%`, Rec `88%`, F1 `93.62%`, EER `13.50%`**, `2010.0 ms/win` |
-| `dhwani.qint8.onnx` (**Dhwani INT8**) | **`339.11 MB`** | **ADOPT (`MatMul`+`Gemm` only):** **`-71.84%` smaller**, **`2.03×` faster** (`2701.75 → 1330.09 ms/win` Colab CPU), `max_abs_prob_diff=3e-5` (pending full-dataset EER verification) |
+| `best_model.onnx` (**Dhwani FP32**) | `1204.26 MB` | Empirical `spoof_index=1` (margin `10.1244`). With Silero VAD on (20 real WhatsApp `3gp4` vs. 25 fake, 1 silent skipped): **Acc `93.18%`, Prec `100%`, Rec `88%`, F1 `93.62%`, EER `13.89%`**, `2026.1 ms/win` |
+| `dhwani.qint8.onnx` (**Dhwani INT8**) | **`339.11 MB`** | **ADOPTED (`MatMul`+`Gemm` only):** **`-71.84%` smaller** (865 MB saved), **0.00% accuracy/F1/EER loss** (`Acc 93.18%`, `Prec 100%`, `Rec 88%`, `F1 93.62%`, `EER 13.89%`, `TP=22 FP=0 FN=3 TN=19`, `1` VAD-skipped), **`1545.9 ms/win`** (`-23.7%` faster; `2.03×` on 3s micro-benchmark) |
 | `aasist-l.onnx` (**AASIST-L**) | `0.731 MB` | Same Colab set: **Acc `51.11%`, Prec `53.66%`, Rec `88%`, F1 `66.67%`, EER `64.50%`**, `393.4 ms/win` (`FP=19/20` due to `3gp4` WhatsApp compression domain shift → motivates Phase 4 fine-tuning/distillation!) |
 | `aasist-l.qint8.onnx` (**INT8 test**) | `0.749 MB` | **Rejected (keep FP32):** Dynamic INT8 grew size by `+2.55%` and slowed x86 CPU latency **4.9×** (`284.5 → 1397.3 ms/win`) due to QDQ overhead on a tiny 85K-param Conv/GAT graph; save INT8 for **Dhwani (`1.20 GB`)** |
 | End-to-end Phase 3 CLI | — | `sample_tts_scam.wav` + mock bank-OTP transcript → `risk_score=98 (HIGH)`, triggered `["spoof", "scam_intent"]` |

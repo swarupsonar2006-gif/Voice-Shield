@@ -1,0 +1,77 @@
+{
+  "timestamp": "2027-01-02T08:50:40.936286",
+  "real_dir": "/content/drive/MyDrive/VoiceShield/data/real",
+  "fake_dir": "/content/drive/MyDrive/VoiceShield/data/fake",
+  "models": [
+    {
+      "timestamp": "2027-01-02T08:44:19.015923",
+      "model": "/content/drive/MyDrive/VoiceShield/models/best_model.onnx",
+      "model_size_mb": 1204.262,
+      "window_samples": 48000,
+      "spoof_index": 1,
+      "apply_zscore": true,
+      "pad_mode": "zero",
+      "vad_enabled": true,
+      "threshold": 0.5,
+      "strategy": "average",
+      "dataset": {
+        "real_files": 20,
+        "fake_files": 25,
+        "no_speech_skipped": 1,
+        "errors": 0
+      },
+      "metrics": {
+        "accuracy": 0.9318,
+        "precision": 1.0,
+        "recall": 0.88,
+        "f1_score": 0.9362,
+        "eer": 0.1389,
+        "eer_threshold": 0.0826,
+        "avg_latency_ms": 2026.06
+      },
+      "confusion_matrix": {
+        "true_positives": 22,
+        "true_negatives": 19,
+        "false_positives": 0,
+        "false_negatives": 3
+      },
+      "errors": [],
+      "name": "Dhwani FP32"
+    },
+    {
+      "timestamp": "2027-01-02T08:50:40.924002",
+      "model": "/content/drive/MyDrive/VoiceShield/models/finetuned/dhwani.qint8.onnx",
+      "model_size_mb": 339.113,
+      "window_samples": 48000,
+      "spoof_index": 1,
+      "apply_zscore": true,
+      "pad_mode": "zero",
+      "vad_enabled": true,
+      "threshold": 0.5,
+      "strategy": "average",
+      "dataset": {
+        "real_files": 20,
+        "fake_files": 25,
+        "no_speech_skipped": 1,
+        "errors": 0
+      },
+      "metrics": {
+        "accuracy": 0.9318,
+        "precision": 1.0,
+        "recall": 0.88,
+        "f1_score": 0.9362,
+        "eer": 0.1389,
+        "eer_threshold": 0.0779,
+        "avg_latency_ms": 1545.9
+      },
+      "confusion_matrix": {
+        "true_positives": 22,
+        "true_negatives": 19,
+        "false_positives": 0,
+        "false_negatives": 3
+      },
+      "errors": [],
+      "name": "Dhwani INT8"
+    }
+  ]
+}

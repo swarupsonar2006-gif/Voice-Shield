@@ -128,11 +128,12 @@ Open interactive API docs at `http://localhost:8000/docs`.
 
 | Model | Size (MB) | Window | Accuracy | Precision | Recall | F1 | EER | EER Threshold | Latency/win |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| **Dhwani** (`best_model.onnx`) | `1204.26` | `48000` (3.0s) | **93.33%** | **100.00%** | **88.00%** | **93.62%** | **13.50%** | `0.0826` | `2010.0 ms` |
-| **Dhwani INT8** (`MatMul`+`Gemm`)* | **`339.11` (-71.8%)** | `48000` (3.0s) | *pending* | *pending* | *pending* | *pending* | *pending* | — | **`1330.1 ms` (2.03×)** |
-| **AASIST-L** (`aasist-l.onnx`) | `0.731` | `64600` (4.04s) | `51.11%` | `53.66%` | `88.00%` | `66.67%` | `64.50%` | `0.9152` | `393.4 ms` |
+| **Dhwani** (`best_model.onnx`, VAD off) | `1204.26` | `48000` (3.0s) | `93.33%` | `100.00%` | `88.00%` | `93.62%` | `13.50%` | `0.0826` | `2010.0 ms` |
+| **Dhwani FP32** (VAD on) | `1204.26` | `48000` (3.0s) | `93.18%` | `100.00%` | `88.00%` | `93.62%` | `13.89%` | `0.0826` | `2026.1 ms` |
+| **Dhwani INT8** (`MatMul`+`Gemm`, VAD on) | **`339.11` (-71.8%)** | `48000` (3.0s) | **`93.18%`** | **`100.00%`** | **`88.00%`** | **`93.62%`** | **`13.89%`** | `0.0779` | **`1545.9 ms` (-23.7%)** |
+| **AASIST-L** (`aasist-l.onnx`, VAD off) | `0.731` | `64600` (4.04s) | `51.11%` | `53.66%` | `88.00%` | `66.67%` | `64.50%` | `0.9152` | `393.4 ms` |
 
-*\*INT8 quantization probe on 3s sample: `2701.75 → 1330.09 ms/win`, `max_abs_logit_diff=0.20693`, `max_abs_prob_diff=0.00003`, `same_top_class=true`. Full-dataset EER check pending.*
+*Verified via [benchmark_20270102_085040.json](ml/evaluation/benchmark_20270102_085040.json): `dhwani.qint8.onnx` matches FP32 **identically** (`TP=22, FP=0, FN=3, TN=19`, `1` non-speech clip skipped by Silero VAD) while saving **865 MB** (`-71.84%`) and speeding up CPU inference by **23.7%** (`2026.1 → 1545.9 ms/win`, 2.03× on the 3s micro-benchmark). **`dhwani.qint8.onnx` is now the recommended production/demo model.***
 
 ![Phase 2 Model Comparison](ml/evaluation/benchmark_20270102_073342.png)
 

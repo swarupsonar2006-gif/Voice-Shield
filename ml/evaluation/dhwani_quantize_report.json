@@ -14,5 +14,5 @@
     "max_abs_prob_diff": 3e-05,
     "same_top_class": true
   },
-  "decision": "ADOPT dhwani.qint8.onnx (MatMul+Gemm only, skipping Wav2Vec2 WeightNorm pos_conv_embed Conv). Next step: verify full-dataset EER vs FP32 in Colab."
+  "decision": "ADOPTED dhwani.qint8.onnx (MatMul+Gemm only, skipping Wav2Vec2 WeightNorm pos_conv_embed Conv). Full-dataset Colab benchmark with Silero VAD enabled: ZERO accuracy/F1/EER drop (Acc 93.18%, Prec 100%, Rec 88%, F1 93.62%, EER 13.89%, TP=22 FP=0 FN=3 TN=19, 1 silent clip skipped) at 339.113 MB (-71.84%) and 1545.9 ms/win (vs 2026.1 ms/win FP32)."
 }
