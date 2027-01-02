@@ -4,55 +4,25 @@
 
 > **SIH26104** — Smart India Hackathon Problem Statement
 
+[![CI](https://github.com/swarupsonar2006-gif/Voice-Shield/actions/workflows/ci.yml/badge.svg?branch=develop)](https://github.com/swarupsonar2006-gif/Voice-Shield/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
-[![Python 3.10+](https://img.shields.io/badge/python-3.10+-blue.svg)](https://www.python.org/downloads/)
+[![Python 3.12+](https://img.shields.io/badge/python-3.12+-blue.svg)](https://www.python.org/downloads/)
 [![Flutter](https://img.shields.io/badge/Flutter-3.x-02569B.svg)](https://flutter.dev/)
 
 ---
 
-## 🎯 Problem Statement
+## 🎯 What Voice Shield Does
 
-With the rapid advancement of AI-powered voice synthesis and cloning technologies, malicious actors can now replicate anyone's voice with just a few seconds of sample audio. This creates critical threats:
+Scammers can clone a loved one's voice from a few seconds of audio and call demanding urgent money — or use a real human voice for *"digital arrest"* / OTP vishing.
 
-- **Financial fraud** — Impersonating bank customers or executives for unauthorized transactions
-- **Identity theft** — Bypassing voice-based authentication systems
-- **Social engineering** — Scam calls impersonating family members demanding urgent money
-- **Misinformation** — Creating fake audio of public figures
+Voice Shield fuses **3 independent signals + a live prevention layer**, designed to stay **100% free and privacy-first**:
 
-**Voice Shield** detects synthetic/cloned voices in real-time during phone calls and audio streams, alerting users before they fall victim to impersonation attacks.
-
----
-
-## 🏗️ Architecture Overview
-
-```
-┌─────────────────────────────────────────────────┐
-│                  MOBILE APP (Flutter)            │
-│  ┌───────────┐  ┌──────────┐  ┌──────────────┐  │
-│  │ Call       │  │ Audio    │  │ Alert &      │  │
-│  │ Monitor   │  │ Recorder │  │ Dashboard    │  │
-│  └─────┬─────┘  └────┬─────┘  └──────────────┘  │
-│        │              │                          │
-│        ▼              ▼                          │
-│  ┌─────────────────────────┐                     │
-│  │  On-Device ONNX Engine  │ ← Lightweight       │
-│  │  (Edge Inference)       │   inference          │
-│  └─────────┬───────────────┘                     │
-│            │                                     │
-│            ▼ (if confidence < threshold)         │
-└────────────┼─────────────────────────────────────┘
-             │ WebSocket / REST
-             ▼
-┌─────────────────────────────────────────────────┐
-│            BACKEND API (FastAPI)                 │
-│  ┌──────────┐  ┌───────────┐  ┌──────────────┐  │
-│  │ Deep     │  │ Speaker   │  │ Scam Text    │  │
-│  │ Analysis │  │ Verify    │  │ Detection    │  │
-│  └──────────┘  └───────────┘  └──────────────┘  │
-│                                                  │
-│  Models: Dhwani / AASIST / RawNet2 / wav2vec2    │
-└─────────────────────────────────────────────────┘
-```
+1. **Silence Gatekeeper (`Silero VAD`, ~2.2 MB, MIT):** Skips silence/tones on raw `[-1, 1]` audio before inference.
+2. **Signal A — Synthetic Artifact Detection:** Lightweight **`AASIST-L` (`0.731 MB`, MIT)** for edge/local screening + optional **`Dhwani` (`1.26 GB`, MIT)** heavy Indic teacher/verifier.
+3. **Signal B — Trusted-Caller Voiceprint (`CAM++`, ~27 MB via `sherpa-onnx`):** Stores **embedding vectors only** (never raw audio) to catch impostors even when no AI clone is used.
+4. **Signal C — Multilingual Scam Intent:** Offline **English / Hinglish / Hindi (`हिंदी`) / Marathi (`मराठी`)** pattern + urgency scoring (optional `IndicConformer INT8` or local `Whisper`).
+5. **Risk Fusion & Splice Detector:** Dynamic weight renormalization + anti-bypass escalation floors (catches real-human scammers & silent deepfakes) + sharp splice-jump timestamps.
+6. **Live Prevention Layer:** Random anti-AI **liveness challenges** (`en`/`hi`/`mr`) + one-tap *"Call Back Saved Number"*.
 
 ---
 
@@ -60,145 +30,119 @@ With the rapid advancement of AI-powered voice synthesis and cloning technologie
 
 ```
 Voice-Shield/
-├── .env.example              # Environment variables template
-├── .gitignore                # Git ignore rules
-├── .github/workflows/        # CI/CD workflows (planned)
-├── LICENSE                   # MIT License
-├── README.md                 # Project overview & setup guide
+├── .dockerignore
+├── .env.example
+├── .gitignore
+├── .github/workflows/ci.yml        # Automated compile, notebook & unit/API CI
+├── LICENSE
+├── README.md
 │
-├── mobile/                   # Flutter mobile application (scaffolded; not initialized yet)
-│   ├── lib/
-│   │   ├── models/           # Data models
-│   │   ├── providers/        # State management
-│   │   ├── screens/          # UI screens
-│   │   ├── services/         # Audio capture, API, ONNX runtime
-│   │   ├── utils/            # Helper functions
-│   │   └── widgets/          # Reusable UI components
-│   └── assets/               # Audio samples & images
-│
-├── backend/                  # FastAPI backend server
-│   ├── requirements.txt      # Backend dependencies
-│   ├── app/
-│   │   ├── __init__.py
-│   │   ├── main.py           # FastAPI entry point (REST + WebSocket)
-│   │   ├── api/routes/       # API route modules
-│   │   ├── core/config.py    # Settings loaded from env / repo .env
-│   │   ├── models/           # Pydantic schemas & DB models
-│   │   ├── services/         # Business logic
-│   │   └── utils/            # Audio processing utilities
-│   └── tests/                # Backend API tests
-│
-├── ml/                       # Machine Learning pipeline
-│   ├── requirements.txt      # ML dependencies
+├── ml/                             # ML Pipeline (Phases 1–4)
+│   ├── requirements.txt
 │   ├── notebooks/
-│   │   └── 01_model_experimentation.ipynb  # Colab experimentation notebook
-│   ├── models/
-│   │   ├── pretrained/       # Pretrained ONNX models (gitignored)
-│   │   └── finetuned/        # Fine-tuned models (gitignored)
-│   ├── data/                 # Dataset (real/fake/processed; gitignored)
-│   ├── scripts/              # Download, preprocess, inference & eval scripts
-│   └── evaluation/           # Benchmark results
+│   │   ├── 01_model_experimentation.ipynb
+│   │   ├── 02_phase2_benchmark.ipynb
+│   │   └── 03_phase4_distill_and_finetune.ipynb
+│   ├── scripts/
+│   │   ├── preprocess.py           # 16 kHz loading, Z-score, repeat/zero pad, sliding windows
+│   │   ├── vad.py                  # Silero VAD v5/v6 ONNX wrapper
+│   │   ├── inference.py            # Model-agnostic detector (MODEL_PRESETS: aasist-l, dhwani)
+│   │   ├── download_model.py       # --model silero | aasist-l | campplus | dhwani | all
+│   │   ├── evaluate.py             # Accuracy, Precision, Recall, F1, EER, latency
+│   │   ├── benchmark.py            # Side-by-side compare + empirical --verify-class-order
+│   │   ├── plot_scores.py          # Score-vs-time timelines + comparison charts
+│   │   ├── prepare_dataset.py      # Dataset audit + ffmpeg/PSTN degradation
+│   │   ├── speaker_verify.py       # CAM++ embedding-only voiceprint store & verifier
+│   │   ├── scam_intent.py          # Multilingual scam/urgency engine + optional ASR
+│   │   ├── fusion.py               # 3-signal risk card + escalation floors + splice jump
+│   │   ├── analyze_pipeline.py     # Unified end-to-end CLI runner
+│   │   └── quantize_onnx.py        # Dynamic INT8 quantization + drift check
+│   ├── models/{pretrained,finetuned}/
+│   ├── data/{real,fake,processed}/
+│   └── evaluation/
 │
-├── docs/                     # Documentation
-│   ├── VOICE_SHIELD_CHEAT_SHEET.md  # Architecture & code learning guide
-│   ├── architecture/         # System design docs
-│   ├── api/                  # API documentation
-│   └── research/             # Research papers & notes
+├── backend/                        # Modular FastAPI Server (Phase 5)
+│   ├── Dockerfile
+│   ├── requirements.txt
+│   ├── app/
+│   │   ├── main.py                 # App factory
+│   │   ├── core/{config.py,security.py}
+│   │   ├── models/schemas.py
+│   │   ├── services/{alert_store.py,challenge.py,runtime.py}
+│   │   └── api/routes/{system.py,analysis.py,speakers.py,challenge.py}
+│   └── tests/                      # 42 automated tests (VAD, API, Phase 2, 3, 4)
+│
+├── mobile/                         # Flutter 3.x MVP Scaffold (Phase 6)
+│   ├── pubspec.yaml
+│   ├── README.md
+│   └── lib/{main.dart,utils/,models/,providers/,services/,widgets/,screens/}
+│
+├── docs/
+│   ├── VOICE_SHIELD_CHEAT_SHEET.md
+│   ├── architecture/SYSTEM_ARCHITECTURE.md
+│   ├── api/API_REFERENCE.md
+│   └── research/SIH_JUDGE_QA_AND_DEMO_GUIDE.md
 │
 └── scripts/
-    └── test_suite.ps1        # Repository structure & math verification suite
+    ├── test_suite.ps1              # 89-check PowerShell + Python verification suite
+    └── ws_test_client.py           # Live WebSocket PCM16 streaming test client
 ```
 
 ---
 
-## 🚀 Getting Started
+## 🚀 Quick Start
 
-### Prerequisites
-
-- Python 3.10+
-- Flutter 3.x
-- ONNX Runtime
-- (Optional) CUDA-capable GPU for model training
-
-### Quick Start
-
-```bash
-# 1. Clone the repository
+```powershell
+# 1. Clone & enter repo
 git clone https://github.com/swarupsonar2006-gif/Voice-Shield.git
 cd Voice-Shield
+git checkout develop
 
-# 2. Configure environment variables
-cp .env.example .env  # PowerShell: Copy-Item .env.example .env
+# 2. Configure environment (optional — defaults work with AASIST-L + Silero VAD)
+Copy-Item .env.example .env
 
-# 3. Set up ML environment & download model
-cd ml
-python -m venv venv
-source venv/bin/activate  # Windows: venv\Scripts\activate
-pip install -r requirements.txt
-python scripts/download_model.py --model silero  # ~2 MB MIT Silero VAD gatekeeper
-python scripts/download_model.py --model dhwani  # ~1.26 GB Dhwani model (requires HF access/token if gated)
+# 3. Install core dependencies & download lightweight models (~3 MB total)
+pip install onnxruntime pydantic-settings fastapi uvicorn python-multipart librosa soundfile httpx
+python ml/scripts/download_model.py --model silero     # 2.20 MB MIT
+python ml/scripts/download_model.py --model aasist-l   # 0.73 MB MIT
+# Optional:
+python ml/scripts/download_model.py --model campplus   # ~27 MB speaker verification (needs sherpa-onnx)
+python ml/scripts/download_model.py --model dhwani     # 1.26 GB Indic teacher (may need HF_TOKEN)
 
-# 4. Set up Backend
-cd ../backend
-pip install -r requirements.txt
-uvicorn app.main:app --reload
+# 4. Run full verification suite
+powershell.exe -ExecutionPolicy Bypass -File scripts/test_suite.ps1
 
-# 5. Set up Mobile App (once Flutter project is initialized in mobile/)
-cd ../mobile
-flutter pub get
-flutter run
+# 5. Start the API
+cd backend
+uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
 ```
 
----
-
-## 🧠 Core Detection Pipeline
-
-1. **Audio Capture** — Continuous mic/call/shared audio stream (16 kHz mono PCM)
-2. **Silence Gating (Silero VAD)** — Drops silence, dial tones, and non-speech before deepfake inference
-3. **Preprocessing** — 3-second sliding window (1s hop), Z-score normalization on active speech
-4. **Edge Detection** — Lightweight on-device screening model (e.g., AASIST-L / distilled student)
-5. **Deep Analysis** — Server-side heavy model (Dhwani) for uncertain cases
-6. **Speaker Verification** — Compare against known voice embeddings
-7. **Alert System** — Real-time notification with confidence scores
+Open interactive API docs at `http://localhost:8000/docs`.
 
 ---
 
-## 📊 Models Used
+## 📊 Verified Local Smoke Results (Not Full Dataset EER)
 
-| Model | Purpose | Format |
-|-------|---------|--------|
-| Dhwani (`ayush2635/Dhwani-Multilingual-Deepfake-Audio-Detection-Model`) | Primary fake/real classifier | ONNX |
-| AASIST | Anti-spoofing detection | PyTorch → ONNX |
-| ECAPA-TDNN | Speaker verification embeddings | ONNX |
-| Custom CNN | Scam pattern detection | TFLite |
+- **`silero_vad.onnx` (`2.20 MB`):** Silence `max_prob=0.039`, raw hiss `0.128`, 220 Hz tone filtered; `sample_silence_and_speech.wav` shifted detected speech timestamps by exact `+2.0s`.
+- **`aasist-l.onnx` (`0.731 MB`):** Caught `sample_tts_scam.wav` at `1.0` spoof probability (`~251–273 ms/win` CPU). Confirmed raw `[-1, 1]` input + `spoof_index=0` (Z-score flips predictions!).
+- **Phase 3 end-to-end risk card:** `sample_tts_scam.wav` + mock bank-OTP transcript → **`98 / 100 (HIGH)`**.
+- **Automated suite:** `89 / 89` checks passing (`41` Python tests passed, `1` skipped awaiting `onnx` package).
 
 ---
 
-## 🗓️ Roadmap
+## 🗓️ Phase Status
 
-- [x] Project structure & GitHub setup
-- [ ] **Phase 1** — ML Pipeline & Baseline Benchmark (In Progress)
-- [ ] **Phase 2** — Backend API & Real-Time Streaming Hardening
-- [ ] **Phase 3** — Mobile App MVP
-- [ ] **Phase 4** — Integration, Speaker Verification & Scam-Intent Fusion
-- [ ] **Phase 5** — Testing, Polish & Deployment
-
----
-
-## 👥 Team
-
-- **Swarup** — Project Lead, ML Engineer
+- [x] **Phase 1** — `develop` branch, structure fixes, Silero VAD, API tests & green CI
+- [x] **Phase 2 (Tooling)** — `AASIST-L` verified, model-agnostic presets, benchmark/plot/dataset scripts & Colab notebook *(manual clip collection + Colab EER run pending)*
+- [x] **Phase 3** — `CAM++` speaker verifier, multilingual scam intent (`en`/`hi`/`mr`), risk fusion + splice detector
+- [x] **Phase 4 (Tooling)** — INT8 quantization tool + Colab fine-tune/distill notebook *(manual GPU training pending)*
+- [x] **Phase 5** — Modular FastAPI API, security, metadata-only SQLite alert store, liveness challenges, `Dockerfile`, WebSocket client
+- [x] **Phase 6 (Code Scaffold)** — Complete Flutter 3.x UI/API/WS codebase *(needs Flutter SDK + Android device build)*
+- [ ] **Phase 7 (Manual Finalization)** — Real dataset EER benchmark, phone testing, backup demo video, PR `develop` → `main`, tag `v1.0.0`
 
 ---
 
-## 📄 License
+## 👥 Team & License
 
-This project is licensed under the MIT License — see the [LICENSE](LICENSE) file for details.
-
----
-
-## 🙏 Acknowledgments
-
-- Smart India Hackathon (SIH) for the problem statement
-- Hugging Face community for pretrained models
-- ASVspoof challenge organizers for datasets
+- **Swarup** — Project Lead, ML & Full-Stack Engineer
+- Licensed under the **MIT License** — see [LICENSE](LICENSE).

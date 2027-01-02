@@ -113,9 +113,15 @@ $requiredPaths = @(
     'mobile\assets\audio\.gitkeep',
     'mobile\assets\images\.gitkeep',
     'docs\api\.gitkeep',
+    'docs\api\API_REFERENCE.md',
     'docs\architecture\.gitkeep',
+    'docs\architecture\SYSTEM_ARCHITECTURE.md',
     'docs\research\.gitkeep',
-    'docs\VOICE_SHIELD_CHEAT_SHEET.md'
+    'docs\research\SIH_JUDGE_QA_AND_DEMO_GUIDE.md',
+    'docs\VOICE_SHIELD_CHEAT_SHEET.md',
+    'mobile\pubspec.yaml',
+    'mobile\README.md',
+    'mobile\lib\main.dart'
 )
 
 foreach ($relPath in $requiredPaths) {
