@@ -72,6 +72,7 @@ def quantize_onnx_model(
     weight_type: str = "qint8",
     audio_path: Optional[str | Path] = None,
     preset: Optional[str] = None,
+    op_types: Optional[list[str]] = None,
     runs: int = 5,
     quantizer_fn: Optional[Any] = None,
 ) -> Dict[str, Any]:
@@ -89,6 +90,12 @@ def quantize_onnx_model(
     if weight_type not in ("qint8", "quint8"):
         raise ValueError(f"Unsupported weight_type '{weight_type}' (choose 'qint8' or 'quint8')")
 
+    # Default Transformer models (Wav2Vec2 / Dhwani) to MatMul/Gemm only:
+    # avoids pos_conv_embed WeightNorm Conv crash & keeps audio Conv layers in FP32.
+    resolved_op_types = op_types
+    if resolved_op_types is None and preset and preset.lower() == "dhwani":
+        resolved_op_types = ["MatMul", "Gemm"]
+
     if quantizer_fn is not None:
         quantizer_fn(str(src), str(tmp_dst), weight_type)
     else:
@@ -100,11 +107,14 @@ def quantize_onnx_model(
             ) from exc
 
         qt = QuantType.QInt8 if weight_type == "qint8" else QuantType.QUInt8
-        quantize_dynamic(
-            model_input=str(src),
-            model_output=str(tmp_dst),
-            weight_type=qt,
-        )
+        q_kwargs: Dict[str, Any] = {
+            "model_input": str(src),
+            "model_output": str(tmp_dst),
+            "weight_type": qt,
+        }
+        if resolved_op_types:
+            q_kwargs["op_types_to_quantize"] = resolved_op_types
+        quantize_dynamic(**q_kwargs)
 
     tmp_dst.replace(dst)
 
@@ -144,6 +154,7 @@ def quantize_onnx_model(
         "input_model": str(src),
         "output_model": str(dst),
         "weight_type": weight_type,
+        "op_types_to_quantize": resolved_op_types or "all",
         "fp32_size_mb": fp32_stats["size_mb"],
         "quant_size_mb": q_stats["size_mb"],
         "size_reduction_pct": size_reduction_pct,
@@ -162,8 +173,15 @@ if __name__ == "__main__":
     parser.add_argument("--weight-type", choices=["qint8", "quint8"], default="qint8")
     parser.add_argument("--audio", default=None, help="Optional WAV clip for drift check")
     parser.add_argument("--preset", choices=["dhwani", "aasist-l"], default=None)
+    parser.add_argument(
+        "--op-types",
+        default=None,
+        help="Comma-separated op types to quantize (e.g. MatMul,Gemm; default for dhwani)",
+    )
     parser.add_argument("--runs", type=int, default=5)
     args = parser.parse_args()
+
+    parsed_ops = [o.strip() for o in args.op_types.split(",") if o.strip()] if args.op_types else None
 
     report = quantize_onnx_model(
         input_path=args.input_model,
@@ -171,6 +189,7 @@ if __name__ == "__main__":
         weight_type=args.weight_type,
         audio_path=args.audio,
         preset=args.preset,
+        op_types=parsed_ops,
         runs=args.runs,
     )
     print(json.dumps(report, indent=2))
